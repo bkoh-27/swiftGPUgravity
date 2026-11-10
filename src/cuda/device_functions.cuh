@@ -36,25 +36,21 @@ extern "C" {
 
 // Is this even necessary? Probably not as our code will operate differently
 #define num_cuda_threads 128
+
+/* The GPU hydro kernels are written for three dimensions only. */
+#if !defined(HYDRO_DIMENSION_3D)
+#error "GPU hydro device code requires HYDRO_DIMENSION_3D."
+#endif
 #define hydro_dimension 3.f
 
-/// Here we define stuff from kernel_hydro.h when using cubic_spline_kernel.
-/// Will worry about sorting 'if statements for different kernels later////
-/* First some powers of gamma = H/h */
-#define kernel_gamma ((float)(1.825742))
-#define kernel_gamma_inv ((float)(1. / kernel_gamma))
-#define kernel_gamma2 ((float)(kernel_gamma * kernel_gamma))
-#define kernel_ivals 2
-#define kernel_degree 3 /*!< Degree of the polynomial */
-#define kernel_gamma_dim ((float)(kernel_gamma * kernel_gamma * kernel_gamma))
-#define kernel_gamma_dim_plus_one \
-  ((float)(kernel_gamma * kernel_gamma * kernel_gamma * kernel_gamma))
-#define kernel_gamma_inv_dim \
-  ((float)(1. / (kernel_gamma * kernel_gamma * kernel_gamma)))
-#define kernel_gamma_inv_dim_plus_one \
-  ((float)(1. / (kernel_gamma * kernel_gamma * kernel_gamma * kernel_gamma)))
-#define kernel_ivals_f ((float)kernel_ivals) /*!< Number of branches */
-#define kernel_constant ((float)(16. * M_1_PI))
+/* Kernel constants and coefficients: the single source shared with the host
+ * (kernel_hydro.h). The device code has been checked against these two
+ * kernels only; anything else must not silently fall back. */
+#if !defined(CUBIC_SPLINE_KERNEL) && !defined(WENDLAND_C2_KERNEL)
+#error "GPU hydro device code supports only the cubic-spline and Wendland-C2 kernels."
+#endif
+#include "../kernel_hydro_coeffs.h"
+
 /*! Cosmology default beta=3.0.
  * Alpha can be set in the parameter file.
  * Beta is defined as in e.g. Price (2010) Eqn (103) */
@@ -142,10 +138,8 @@ __device__ void d_kernel_deval(float u, float *__restrict__ W,
   /* Pick the correct branch of the kernel */
   const int temp = (int)(x * kernel_ivals_f);
   const int ind = temp > kernel_ivals ? kernel_ivals : temp;
-  static const float kernel_coeffs[(kernel_degree + 1) * (kernel_ivals + 1)] = {
-      3.f,  -3.f, 0.f,  0.5f, /* 0 < u < 0.5 */
-      -1.f, 3.f,  -3.f, 1.f,  /* 0.5 < u < 1 */
-      0.f,  0.f,  0.f,  0.f}; /* 1 < u */
+  static const float kernel_coeffs[(kernel_degree + 1) * (kernel_ivals + 1)] =
+      kernel_coeffs_init;
   const float *const coeffs = &kernel_coeffs[ind * (kernel_degree + 1)];
   /* First two terms of the polynomial ... */
   float w = coeffs[0] * x + coeffs[1];
