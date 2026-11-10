@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include "swift.h"
+#include "timestep_limiter_iact.h"
 
 #include "cuda/gpu_part_pack_functions.h"
 #include "cuda/gpu_part_structs.h"

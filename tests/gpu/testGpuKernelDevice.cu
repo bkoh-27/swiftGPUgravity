@@ -10,6 +10,7 @@
 
 #include <cuda_runtime.h>
 #include <math.h>
+#include <stdio.h>
 
 #include "cuda/device_functions.cuh"
 
