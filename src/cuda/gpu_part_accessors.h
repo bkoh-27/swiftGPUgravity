@@ -418,4 +418,28 @@ part_set_timestep_limiter_min_ngb_time_bin(
   p->limiter_data.min_ngb_time_bin = min_ngb_time_bin;
 }
 
+/* ------------------------------------------------------------------------- */
+/* Chemistry (EAGLE smoothed abundances).                                    */
+/* ------------------------------------------------------------------------- */
+
+#if defined(CHEMISTRY_EAGLE)
+
+#include "cuda/gpu_part_structs.h"
+
+/* The GPU buffers hard-wire the number of EAGLE elements. */
+_Static_assert(chemistry_element_count == GPU_HYDRO_CHEM_ELEMENTS,
+               "GPU hydro chemistry buffers assume 9 EAGLE elements");
+
+static __attribute__((always_inline)) INLINE struct chemistry_part_data *
+part_get_chemistry_data(struct part *restrict p) {
+  return &p->chemistry_data;
+}
+
+static __attribute__((always_inline)) INLINE const struct chemistry_part_data *
+part_get_const_chemistry_data(const struct part *restrict p) {
+  return &p->chemistry_data;
+}
+
+#endif /* CHEMISTRY_EAGLE */
+
 #endif /* SWIFT_GPU_PART_ACCESSORS_H */
