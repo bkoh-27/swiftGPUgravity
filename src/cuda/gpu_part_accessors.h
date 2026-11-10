@@ -30,6 +30,9 @@
 #error "GPU hydro particle accessors currently require SPHENIX."
 #endif
 
+/* Whitelist of everything else the GPU hydro path implements. */
+#include "cuda/gpu_hydro_guards.h"
+
 /* ------------------------------------------------------------------------- */
 /* Position.                                                                  */
 /* ------------------------------------------------------------------------- */
