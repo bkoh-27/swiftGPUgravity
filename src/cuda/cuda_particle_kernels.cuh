@@ -214,7 +214,9 @@ __device__ __forceinline__ void neighbour_interactions_density(
         const float r2 = fmaf(xij, xij, fmaf(yij, yij, zij * zij));
         if (r2 >= hig2) continue;
 
-        const float inv_r = rsqrtf(r2);
+        /* Match the CPU SPHENIX zero-separation safeguard (r ? 1/r : 0). */
+
+        const float inv_r = (r2 > 0.f) ? rsqrtf(r2) : 0.f;
         /* Recover some data */
         const float r = r2 * inv_r;
         /* Get the kernel for hi. */
@@ -422,7 +424,9 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
        * based on the target particle's smoothing length hi. */
       if (r2 < hig2) {
 
-        const float inv_r = rsqrtf(r2);
+        /* Match the CPU SPHENIX zero-separation safeguard (r ? 1/r : 0). */
+
+        const float inv_r = (r2 > 0.f) ? rsqrtf(r2) : 0.f;
         /* Recover some data */
         const float r = r2 * inv_r;
         /* Get the kernel for hi. */
@@ -922,7 +926,8 @@ __device__ __forceinline__ void neighbour_interactions_gradient(
         const float aviscj = pj_avisc_vsig.x;
 
         avisc_maxi = fmaxf(avisc_maxi, aviscj);
-        const float inv_r = rsqrtf(r2);
+        /* Match the CPU SPHENIX zero-separation safeguard (r ? 1/r : 0). */
+        const float inv_r = (r2 > 0.f) ? rsqrtf(r2) : 0.f;
         const float r = r2 * inv_r;
 
         const float dvx = vxi - vxj;
@@ -1149,7 +1154,9 @@ __device__ __forceinline__ void neighbour_interactions_gradient_j_parallel(
 
         local.aviscmax = fmaxf(local.aviscmax, aviscj);
 
-        const float inv_r = rsqrtf(r2);
+        /* Match the CPU SPHENIX zero-separation safeguard (r ? 1/r : 0). */
+
+        const float inv_r = (r2 > 0.f) ? rsqrtf(r2) : 0.f;
         /* Recover some data */
         const float r = r2 * inv_r;
         /* Get the kernel for hi. */
