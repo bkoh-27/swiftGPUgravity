@@ -66,8 +66,11 @@ __attribute__((always_inline)) INLINE static int
 runner_gpu_level_has_large_parts_self(const struct cell *c,
                                       const enum task_subtypes subtype) {
 
+  /* The force loop never gets here: its GPU leaves are chosen with the
+   * current smoothing lengths (runner_gpu_can_recurse_self). */
   if (subtype == task_subtype_force) {
-    return !cell_can_recurse_in_subself2_hydro_task(c);
+    error("The GPU force loop has no CPU depth fallback.");
+    return 0;
 #if defined(EXTRA_HYDRO_LOOP_TYPE2)
   } else if (subtype == task_subtype_gradient) {
     return !cell_can_recurse_in_subself2_hydro_task(c);
@@ -86,9 +89,11 @@ runner_gpu_level_has_large_parts_pair(const struct cell *ci,
                                       const struct cell *cj,
                                       const enum task_subtypes subtype) {
 
+  /* The force loop never gets here: its GPU leaves are chosen with the
+   * current smoothing lengths (runner_gpu_can_recurse_pair). */
   if (subtype == task_subtype_force) {
-    return !cell_can_recurse_in_subpair2_hydro_task(ci) ||
-           !cell_can_recurse_in_subpair2_hydro_task(cj);
+    error("The GPU force loop has no CPU depth fallback.");
+    return 0;
 #if defined(EXTRA_HYDRO_LOOP_TYPE2)
   } else if (subtype == task_subtype_gradient) {
     return !cell_can_recurse_in_subpair2_hydro_task(ci) ||
@@ -98,6 +103,43 @@ runner_gpu_level_has_large_parts_pair(const struct cell *ci,
     return !cell_can_recurse_in_subpair_hydro_task(ci) ||
            !cell_can_recurse_in_subpair_hydro_task(cj);
   }
+}
+
+/**
+ * @brief Can the GPU recursion go below cell c for a self interaction?
+ *
+ * Density and gradient (gather loops): the smoothing lengths recorded at
+ * unskip time, as before; particles that have grown since are treated by
+ * the CPU depth fallback.
+ *
+ * Force (symmetric loop, r < max(H_i, H_j)): the current smoothing lengths,
+ * i.e. the criterion DOSUB_SELF2 uses. h_max is raised by the ghost in the
+ * cell and all its parents before the force task runs, so every force leaf
+ * holds every kernel of its particles, the device sums every pair once, and
+ * no force fallback is needed.
+ */
+__attribute__((always_inline)) INLINE static int runner_gpu_can_recurse_self(
+    const struct cell *c, const enum task_subtypes subtype) {
+
+  if (subtype == task_subtype_force)
+    return c->split && cell_can_recurse_in_subself2_hydro_task(c);
+  return cell_can_recurse_in_self_hydro_task(c);
+}
+
+/**
+ * @brief Same as runner_gpu_can_recurse_self() for a pair of cells
+ * (force: the criterion DOSUB_PAIR2 uses, for both cells).
+ */
+__attribute__((always_inline)) INLINE static int runner_gpu_can_recurse_pair(
+    const struct cell *ci, const struct cell *cj,
+    const enum task_subtypes subtype) {
+
+  if (subtype == task_subtype_force)
+    return ci->split && cj->split &&
+           cell_can_recurse_in_subpair2_hydro_task(ci) &&
+           cell_can_recurse_in_subpair2_hydro_task(cj);
+  return cell_can_recurse_in_pair_hydro_task(ci) &&
+         cell_can_recurse_in_pair_hydro_task(cj);
 }
 
 /**
@@ -126,8 +168,6 @@ static void runner_gpu_cpu_level_self(struct runner *r, struct cell *c,
     runner_doself1_branch_gradient(r, c, /*limit_h_min=*/1, /*limit_h_max=*/1);
 #endif
 #endif
-  } else if (subtype == task_subtype_force) {
-    runner_doself2_branch_force(r, c, /*limit_h_min=*/1, /*limit_h_max=*/1);
   } else {
     error("Invalid hydro GPU subtype %s.", subtaskID_names[subtype]);
   }
@@ -168,9 +208,6 @@ static void runner_gpu_cpu_level_pair(struct runner *r, struct cell *ci,
                                    /*limit_h_max=*/1);
 #endif
 #endif
-  } else if (subtype == task_subtype_force) {
-    runner_dopair2_branch_force(r, ci, cj, /*limit_h_min=*/1,
-                                /*limit_h_max=*/1);
   } else {
     error("Invalid hydro GPU subtype %s.", subtaskID_names[subtype]);
   }
@@ -217,14 +254,14 @@ static void runner_dopair_gpu_recurse(const struct runner *r,
   const int sid = space_getsid_and_swap_cells(e->s, &ci, &cj, shift);
 
   /* Recurse? */
-  if (cell_can_recurse_in_pair_hydro_task(ci) &&
-      cell_can_recurse_in_pair_hydro_task(cj)) {
+  if (runner_gpu_can_recurse_pair(ci, cj, subtype)) {
 
     /* We go deeper because the smoothing lengths recorded at unskip time
      * fit the progeny. If some particles have grown since and no longer fit,
      * the GPU leaves below will not update them: treat them here on the CPU,
      * as DOSUB_PAIR does at such a level. */
-    if (runner_gpu_level_has_large_parts_pair(ci, cj, subtype))
+    if (subtype != task_subtype_force &&
+        runner_gpu_level_has_large_parts_pair(ci, cj, subtype))
       runner_gpu_cpu_level_pair((struct runner *)r, ci, cj, sid, subtype);
 
     struct cell_split_pair *csp = &cell_split_pairs[sid];
@@ -298,13 +335,14 @@ static void runner_doself_gpu_recurse(const struct runner *r,
   struct cell **cj_leaves = md->cj_leaves;
 
   /* Recurse? */
-  if (cell_can_recurse_in_self_hydro_task(ci)) {
+  if (runner_gpu_can_recurse_self(ci, subtype)) {
 
     /* We go deeper because the smoothing lengths recorded at unskip time
      * fit the progeny. If some particles have grown since and no longer fit,
      * the GPU leaves below will not update them: treat them here on the CPU,
      * as DOSUB_SELF does at such a level. */
-    if (runner_gpu_level_has_large_parts_self(ci, subtype))
+    if (subtype != task_subtype_force &&
+        runner_gpu_level_has_large_parts_self(ci, subtype))
       runner_gpu_cpu_level_self((struct runner *)r, ci, subtype);
 
     for (int k = 0; k < 8; k++) {
