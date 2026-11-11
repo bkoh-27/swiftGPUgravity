@@ -16,6 +16,15 @@
  *   zero      distinct particles at exactly the same position
  *   hash      one self-interacting cell; prints hashes of the raw result
  *             buffers (deterministic: one accumulation per particle)
+ *   crosslevel (T2, with the current-h force leaves of P7) two cells at
+ *             depth 1 holding a few particles of that level (kernel almost
+ *             as large as the cell) and many small particles of a deeper
+ *             level. In the force loop the small particles must receive the
+ *             terms of large neighbours whose kernel contains them although
+ *             their own does not. The reference is the complete sum over
+ *             all pairs with r < max(H_i, H_j) (not the CPU multi-level
+ *             recursion). No particle is below the cell's level, so the
+ *             unpack filter must keep every active particle.
  ******************************************************************************/
 #include <config.h>
 
@@ -49,6 +58,10 @@ static double rnd(void) { /* xorshift64, uniform in [0, 1) */
 static float rndf(float lo, float hi) { return lo + (hi - lo) * (float)rnd(); }
 
 static const float cosmo_a = 0.5f, cosmo_H = 1.3f;
+
+/* T2: pairs of the force reference in which particle i lies outside its own
+ * kernel, inside the kernel of j, and j belongs to a shallower level. */
+static long long n_cross_gather = 0;
 static const double cell_L = 1.0;
 
 struct setup {
@@ -194,6 +207,7 @@ static void reference(struct setup *s, int loop, const struct engine *e) {
                                           cosmo_H);
           } else {
             if (r2 < hig2 || r2 < hjg2) {
+              if (r2 >= hig2 && pj->depth_h < pi->depth_h) n_cross_gather++;
               runner_iact_nonsym_force(r2, dx, hi, hj, pi, pj, cosmo_a,
                                        cosmo_H);
               runner_iact_nonsym_timebin(r2, dx, hi, hj, pi, pj, cosmo_a,
@@ -481,6 +495,21 @@ static int run_scenario(const char *name, const struct engine *e) {
   } else if (strcmp(name, "hash") == 0) {
     make_cells(&s, 50, 1, 1);
     hash = 1;
+  } else if (strcmp(name, "crosslevel") == 0) {
+    make_cells(&s, 400, 400, 0);
+    for (int k = 0; k < 2; k++) {
+      s.c[k]->depth = 1;
+      for (int i = 0; i < s.n[k]; i++) {
+        struct part *p = &s.gpu[k][i];
+        if (i < 6) { /* particles of the cells' own level */
+          p->h = rndf(0.30f, 0.45f);
+          p->depth_h = 1;
+        } else { /* small particles of a deeper level */
+          p->h = rndf(0.06f, 0.10f);
+          p->depth_h = 3;
+        }
+      }
+    }
   } else {
     printf("unknown scenario %s\n", name);
     return 1;
@@ -497,6 +526,26 @@ static int run_scenario(const char *name, const struct engine *e) {
     const int b = compare(&s, loop, e);
     printf("RESULT %s %s %s\n", name, loops[loop], b ? "FAIL" : "PASS");
     bad |= b;
+    if (loop == 2 && strcmp(name, "crosslevel") == 0) {
+      /* Active particles the unpack depth filter would skip (depth_h
+       * shallower than the cell): none may exist in a force leaf. */
+      int below = 0, live = 0;
+      for (int k = 0; k < 2; k++)
+        for (int i = 0; i < s.n[k]; i++) {
+          if (part_is_inhibited(&s.gpu[k][i], e)) continue;
+          live++;
+          if (s.gpu[k][i].depth_h < s.c[k]->depth) below++;
+        }
+      const int ok = (n_cross_gather > 0) && (below == 0);
+      printf("CROSSLEVEL live=%d below_cell_level=%d "
+             "cross_level_gather_only_pairs=%lld %s\n",
+             live, below, n_cross_gather, ok ? "ok" : "FAIL");
+      if (!ok) {
+        printf("RESULT %s crosslevel-conditions FAIL\n", name);
+        bad = 1;
+      }
+    }
+    if (loop == 2) n_cross_gather = 0;
   }
   return bad;
 }
@@ -521,10 +570,11 @@ int main(int argc, char *argv[]) {
   printf("chemistry: none\n");
 #endif
 
-  const char *all[5] = {"base", "asym", "inhibited", "zero", "hash"};
+  const char *all[6] = {"base", "asym", "inhibited", "zero", "hash",
+                        "crosslevel"};
   int bad = 0;
   if (argc < 2 || strcmp(argv[1], "all") == 0) {
-    for (int k = 0; k < 5; k++) bad |= run_scenario(all[k], &e);
+    for (int k = 0; k < 6; k++) bad |= run_scenario(all[k], &e);
   } else {
     for (int k = 1; k < argc; k++) bad |= run_scenario(argv[k], &e);
   }
