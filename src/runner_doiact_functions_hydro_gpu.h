@@ -523,7 +523,7 @@ __attribute__((always_inline)) INLINE static int runner_GPU_offload_switch(const
   buf->md.n_active_leaves = 0;
   /*TODO: Need to time this separately to ensure we are not wasting too much time here*/
   for(int i = 0; i < e->s->nr_local_cells; i++){
-	runner_self_recurse_and_test_active(r, s, buf, &e->s->cells_top[i], /*depth=*/0, /*timer=*/1);
+	runner_self_recurse_and_test_active(r, s, buf, &e->s->cells_top[e->s->local_cells_top[i]], /*depth=*/0, /*timer=*/1);
   }
   /* We want to have at least one full pack of leaf computations per thread
    * If we do not have enough run on the CPU.
