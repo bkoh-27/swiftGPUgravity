@@ -109,6 +109,11 @@ __device__ __forceinline__ void neighbour_interactions_density(
   float4 res_rho = make_float4(0.f, 0.f, 0.f, 0.f);
   /* curl of velocity (3 coordinates), velocity divergence */
   float4 res_rot = make_float4(0.f, 0.f, 0.f, 0.f);
+#if defined(CHEMISTRY_EAGLE)
+  /* neighbour sums of the smoothed abundances */
+  float res_chem[GPU_HYDRO_CHEM_COUNT];
+  for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++) res_chem[k] = 0.f;
+#endif
 
   /*const to avoid div by zero*/
   //  constexpr float eps = 1e-24f;
@@ -222,6 +227,15 @@ __device__ __forceinline__ void neighbour_interactions_density(
         res_rho.z += wi;
         res_rho.w -= tmp;
 
+#if defined(CHEMISTRY_EAGLE)
+        /* runner_iact_nonsym_chemistry(): m_j * X_j * W(r_ij, h_i), read
+         * straight from global memory for accepted neighbours only. */
+        const float mj_wi = mj * wi;
+        const float *chj = d_parts_send[j_idx].p_data.chem;
+        for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++)
+          res_chem[k] += mj_wi * chj[k];
+#endif
+
         const float faci = mj * wi_dx * inv_r;
 
         /* Compute dv dot r */
@@ -258,6 +272,10 @@ __device__ __forceinline__ void neighbour_interactions_density(
     atomicAdd(&d_parts_recv[i_id].rot_vx_div_v.y, res_rot.y);
     atomicAdd(&d_parts_recv[i_id].rot_vx_div_v.z, res_rot.z);
     atomicAdd(&d_parts_recv[i_id].rot_vx_div_v.w, res_rot.w);
+#if defined(CHEMISTRY_EAGLE)
+    for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++)
+      atomicAdd(&d_parts_recv[i_id].smoothed_chem[k], res_chem[k]);
+#endif
   }
 }
 /*For use in optimising the kernel in-case we have greatly disparate cell-sizes:
@@ -268,6 +286,10 @@ struct density_block_partial {
   float4 rho;
   /* curl of velocity and velocity divergence */
   float4 rot;
+#if defined(CHEMISTRY_EAGLE)
+  /* neighbour sums of the smoothed abundances */
+  float chem[GPU_HYDRO_CHEM_COUNT];
+#endif
   /*Do any "j" particles in this block interact with the particle i we are reducing values for?*/
   int has_neighbour;
 };
@@ -331,6 +353,10 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
   float vyj = 0.f;
   float vzj = 0.f;
   float mj = 0.f;
+#if defined(CHEMISTRY_EAGLE)
+  float chj[GPU_HYDRO_CHEM_COUNT];
+  for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++) chj[k] = 0.f;
+#endif
 
   /*Get properties (position, velocity, mass) needed for particle j*/
   if (j_in_range) {
@@ -342,6 +368,9 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
     vyj = pj.vx_m.y;
     vzj = pj.vx_m.z;
     mj = pj.vx_m.w;
+#if defined(CHEMISTRY_EAGLE)
+    for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++) chj[k] = pj.chem[k];
+#endif
   }
 
   /* Every block (of j particles) loops over all target particles in cell i. */
@@ -368,6 +397,9 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
     density_block_partial local;
     local.rho = make_float4(0.f, 0.f, 0.f, 0.f);
     local.rot = make_float4(0.f, 0.f, 0.f, 0.f);
+#if defined(CHEMISTRY_EAGLE)
+    for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++) local.chem[k] = 0.f;
+#endif
     local.has_neighbour = 0;
 
     if (j_in_range && j_id != i_id) {
@@ -399,6 +431,13 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
         local.rho.y -= mj * tmp;
         local.rho.z += wi;
         local.rho.w -= tmp;
+
+#if defined(CHEMISTRY_EAGLE)
+        /* runner_iact_nonsym_chemistry(): m_j * X_j * W(r_ij, h_i) */
+        const float mj_wi = mj * wi;
+        for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++)
+          local.chem[k] += mj_wi * chj[k];
+#endif
 
         const float faci = mj * wi_dx * inv_r;
 
@@ -442,6 +481,10 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
         s_partial[tid].rot.y += s_partial[tid + offset].rot.y;
         s_partial[tid].rot.z += s_partial[tid + offset].rot.z;
         s_partial[tid].rot.w += s_partial[tid + offset].rot.w;
+#if defined(CHEMISTRY_EAGLE)
+        for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++)
+          s_partial[tid].chem[k] += s_partial[tid + offset].chem[k];
+#endif
         /* OR-reduce the neighbour flags so s_partial[0].has_neighbour is 1 if any
          * thread in this block found a j-particle that interacts with the current
          * target particle i. This lets us avoid global atomics when no block/i-particle
@@ -462,6 +505,10 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
         atomicAdd(&d_parts_recv[i_id].rot_vx_div_v.y, result.rot.y);
         atomicAdd(&d_parts_recv[i_id].rot_vx_div_v.z, result.rot.z);
         atomicAdd(&d_parts_recv[i_id].rot_vx_div_v.w, result.rot.w);
+#if defined(CHEMISTRY_EAGLE)
+        for (int k = 0; k < GPU_HYDRO_CHEM_COUNT; k++)
+          atomicAdd(&d_parts_recv[i_id].smoothed_chem[k], result.chem[k]);
+#endif
       }
     }
 
