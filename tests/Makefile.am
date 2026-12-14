@@ -210,3 +210,47 @@ $(GPU_SWIFT_OBJECTS):
 
 $(check_PROGRAMS): $(GPU_SWIFT_OBJECTS)
 endif
+
+# GPU tests: built and run only in CUDA builds. Both exit with code 77 (SKIP)
+# when no CUDA device is visible at run time.
+EXTRA_DIST += gpu/testGpuKernel.c gpu/testGpuKernelDevice.cu gpu/testGpuHydroPairsDevice.cu
+
+if HAVECUDA
+TESTS += testGpuKernel testGpuHydroPairs
+check_PROGRAMS += testGpuKernel testGpuHydroPairs
+
+# Device code of the tests, compiled like the GPU code of SWIFT itself
+GPU_TEST_COMPILE = $(GPUCC) -c $(GPU_CPPFLAGS) $(GPU_FLAGS) -I$(top_srcdir)/src -I$(top_builddir)
+
+gpu/testGpuKernelDevice.o: $(srcdir)/gpu/testGpuKernelDevice.cu
+	@$(MKDIR_P) gpu
+	$(GPU_TEST_COMPILE) $(srcdir)/gpu/testGpuKernelDevice.cu -o $@
+
+gpu/testGpuHydroPairsDevice.o: $(srcdir)/gpu/testGpuHydroPairsDevice.cu
+	@$(MKDIR_P) gpu
+	$(GPU_TEST_COMPILE) $(srcdir)/gpu/testGpuHydroPairsDevice.cu -o $@
+
+# testGpuKernel checks that the device kernel is the same formula as the
+# host kernel. The device uses strict IEEE arithmetic (-fmad=false), so the
+# host side of this test is compiled with strict arithmetic too (no CFLAGS,
+# whose -ffast-math changes the last bits of W and dW); the two then agree
+# bit for bit. It needs neither libswiftsim nor the swift device objects
+# (it compiles its own copy of the device kernel), so it replaces AM_LDFLAGS.
+GPU_KERNEL_TEST_HOST_CFLAGS = -O2 -fno-fast-math -ffp-contract=off
+
+gpu/testGpuKernelHost.o: $(srcdir)/gpu/testGpuKernel.c
+	@$(MKDIR_P) gpu
+	$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(AM_CFLAGS) $(CPPFLAGS) $(GPU_KERNEL_TEST_HOST_CFLAGS) -c $(srcdir)/gpu/testGpuKernel.c -o $@
+
+testGpuKernel_SOURCES =
+testGpuKernel_LDFLAGS = $(GPU_LDFLAGS)
+testGpuKernel_LDADD = gpu/testGpuKernelHost.o gpu/testGpuKernelDevice.o $(GPU_LIBS) -lm
+testGpuKernel_DEPENDENCIES = gpu/testGpuKernelHost.o gpu/testGpuKernelDevice.o
+
+# testGpuHydroPairs calls the production GPU launch functions (gpu_hydro.o)
+testGpuHydroPairs_SOURCES = gpu/testGpuHydroPairs.c
+testGpuHydroPairs_LDADD = gpu/testGpuHydroPairsDevice.o
+testGpuHydroPairs_DEPENDENCIES = gpu/testGpuHydroPairsDevice.o
+
+CLEANFILES = gpu/testGpuKernelHost.o gpu/testGpuKernelDevice.o gpu/testGpuHydroPairsDevice.o
+endif

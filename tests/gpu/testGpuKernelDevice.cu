@@ -102,6 +102,13 @@ __global__ void test_kernel_old(const float *u, float *w, float *dw, int n) {
 
 extern "C" {
 
+/* Returns 1 if at least one CUDA device can be used, 0 otherwise. */
+int test_gpu_have_device(void) {
+  int n = 0;
+  if (cudaGetDeviceCount(&n) != cudaSuccess) return 0;
+  return n > 0;
+}
+
 /* Evaluate the device kernel (use_old = 0) or the 2424726 cubic evaluator
  * (use_old = 1) for n values of u. Returns 0 on success. */
 int test_gpu_kernel_eval(const float *u, float *w, float *dw, int n,

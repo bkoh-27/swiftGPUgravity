@@ -61,6 +61,7 @@
 #include "cuda/gpu_part_structs.h"
 
 void test_gpu_hydro_sizes(size_t out[6]);
+int test_gpu_have_device(void);
 int test_gpu_hydro_launch(int which, const void *send, size_t send_bytes,
                           void *recv, size_t recv_bytes, const int *cells4,
                           int n_leaves, const int *blocks2, int n_blocks,
@@ -573,6 +574,13 @@ static int run_scenario(const char *name, const struct engine *e) {
 }
 
 int main(int argc, char *argv[]) {
+
+  /* Without a GPU there is nothing to test: exit code 77 tells the automake
+   * test driver to report SKIP rather than FAIL. */
+  if (!test_gpu_have_device()) {
+    printf("No CUDA device available: test skipped.\n");
+    return 77;
+  }
 
   struct engine e;
   bzero(&e, sizeof(e));

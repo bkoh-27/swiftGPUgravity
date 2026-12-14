@@ -20,6 +20,11 @@
  * testGpuKernel: compares the hydro kernel evaluated by the GPU device code
  * with the host kernel_deval()/kernel_eval() on a dense grid of u, and, for
  * the cubic spline, with the evaluator hard-coded at commit 2424726.
+ *
+ * The device uses strict IEEE arithmetic (-fmad=false). This file is
+ * therefore compiled with strict arithmetic as well (see tests/Makefile.am:
+ * no -ffast-math, no FMA contraction), so that host and device kernels agree
+ * bit for bit; with -ffast-math the host differs by up to ~8 ulp.
  */
 /* Config parameters. */
 #include <config.h>
@@ -38,8 +43,16 @@
 int test_gpu_kernel_eval(const float *u, float *w, float *dw, int n,
                          int use_old);
 void test_gpu_kernel_constants(float out[9]);
+int test_gpu_have_device(void);
 
 int main(int argc, char *argv[]) {
+
+  /* Without a GPU there is nothing to test: exit code 77 tells the automake
+   * test driver to report SKIP rather than FAIL. */
+  if (!test_gpu_have_device()) {
+    printf("No CUDA device available: test skipped.\n");
+    return 77;
+  }
 
   /* 100,001 evenly spaced points of x = u / gamma in [0, 1], plus the branch
    * points and their float neighbours. */

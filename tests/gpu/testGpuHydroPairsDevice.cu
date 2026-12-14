@@ -45,6 +45,13 @@
 
 extern "C" {
 
+/* Returns 1 if at least one CUDA device can be used, 0 otherwise. */
+int test_gpu_have_device(void) {
+  int n = 0;
+  if (cudaGetDeviceCount(&n) != cudaSuccess) return 0;
+  return n > 0;
+}
+
 void test_gpu_hydro_sizes(size_t out[6]) {
   out[0] = sizeof(struct gpu_part_send_d);
   out[1] = sizeof(struct gpu_part_recv_d);
