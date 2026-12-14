@@ -142,6 +142,9 @@ tests/testSPHStep
 tests/testExp
 tests/testErfc
 tests/testKernel
+tests/testGpuKernel
+tests/testGpuHydroPairs
+tests/testGpuHydroRecursion
 tests/testKernelAccuracy
 tests/testKernelGrav
 tests/testKernelLongGrav
