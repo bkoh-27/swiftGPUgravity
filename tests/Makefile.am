@@ -195,3 +195,18 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              test27cellsStars.sh test27cellsStarsPerturbed.sh star_tolerance_27_normal.dat \
              star_tolerance_27_perturbed.dat star_tolerance_27_perturbed_h.dat star_tolerance_27_perturbed_h2.dat \
              testNeutrinoCosmology.dat testNeutrinoCosmology.sh testCustomMPI.sh
+
+# GPU builds: SWIFT's headers include the GPU runtime headers and the library
+# calls the GPU launch code, so every test needs the GPU include path and the
+# device objects of the swift binary (built in the top directory).
+if HAVEGPU
+AM_CFLAGS += $(GPU_CPPFLAGS)
+GPU_SWIFT_OBJECTS = $(top_builddir)/gpu_grav.o $(top_builddir)/gpu_hydro.o \
+                    $(addprefix $(top_builddir)/,$(GPU_DLINK_OBJECT))
+COMMON_LIBS += $(GPU_SWIFT_OBJECTS) $(GPU_LDFLAGS) $(GPU_LIBS)
+
+$(GPU_SWIFT_OBJECTS):
+	cd $(top_builddir) && $(MAKE) $(AM_MAKEFLAGS) $(@F)
+
+$(check_PROGRAMS): $(GPU_SWIFT_OBJECTS)
+endif
