@@ -764,6 +764,10 @@ for (int u = 0; u < md->n_unique; ++u) {
         const struct gpu_part_data_f *p =
             &buf->parts_send_f[k].p_data;
 
+        /* Inhibited particles are packed with h = 0 and skipped on the GPU
+         * (gpu_part_pack_h()). */
+        if (p->z_h.y == 0.0) continue;
+
         if (!(p->z_h.y > 0.0) ||
             !(p->vx_m.w > 0.f) ||
             !(p->u_rho_f_p.y > 0.f)) {

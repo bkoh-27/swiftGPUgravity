@@ -180,8 +180,9 @@ __device__ __forceinline__ void neighbour_interactions_density(
       /*Commit but don't sync, syncing is done at the end of computations*/
       GPU_PIPELINE_COMMIT();
     }
-    /* Run computations on the current tile (buf)*/
-    if (i_in_range) {
+    /* Run computations on the current tile (buf). Inhibited particles are
+     * packed with h = 0 and are never updated. */
+    if (i_in_range && hi > 0.f) {
       /* Start the neighbour interactions */
 #pragma unroll 4
       for (int t = 0; t < tileCount; ++t) {
@@ -196,6 +197,9 @@ __device__ __forceinline__ void neighbour_interactions_density(
             s_x_y[buf * GPU_THREAD_BLOCK_SIZE + t];  // unshifted
         const double2 pj_z_h =
             s_z_h[buf * GPU_THREAD_BLOCK_SIZE + t];  // unshifted
+        /* Skip inhibited neighbours (packed with h = 0), as the CPU does,
+         * before they are used in any way. */
+        if (!(pj_z_h.y > 0.)) continue;
         const float4 pj_vel = s_vx_m[buf * GPU_THREAD_BLOCK_SIZE + t];
 
         const float xj = (pj_x_y.x - shift_j_d.x);
@@ -359,8 +363,11 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
 #endif
 
   /*Get properties (position, velocity, mass) needed for particle j*/
+  /* Inhibited particles are packed with h = 0 and are never used. */
+  bool j_live = false;
   if (j_in_range) {
     const struct gpu_part_data_d pj = d_parts_send[j_id].p_data;
+    j_live = (pj.z_h.y > 0.);
     xj = (float)(pj.x_y.x - shift_j_d.x);
     yj = (float)(pj.x_y.y - shift_j_d.y);
     zj = (float)(pj.z_h.x - shift_j_d.z);
@@ -402,7 +409,7 @@ __device__ __forceinline__ void neighbour_interactions_density_j_parallel(
 #endif
     local.has_neighbour = 0;
 
-    if (j_in_range && j_id != i_id) {
+    if (j_live && (hi > 0.f) && j_id != i_id) {
 
       /* Now get stuff done*/
       const float xij = xi - xj;
@@ -860,8 +867,9 @@ __device__ __forceinline__ void neighbour_interactions_gradient(
       /*Commit but don't sync, syncing is done at the end of computations*/
       GPU_PIPELINE_COMMIT();
     }
-    /* Run computations on the current tile (buf)*/
-    if (i_in_range) {
+    /* Run computations on the current tile (buf). Inhibited particles are
+     * packed with h = 0 and are never updated. */
+    if (i_in_range && hi > 0.f) {
       /* Start the neighbour interactions */
 #pragma unroll 4
       for (int t = 0; t < tileCount; ++t) {
@@ -878,6 +886,9 @@ __device__ __forceinline__ void neighbour_interactions_gradient(
             s_x_y[buf * GPU_THREAD_BLOCK_SIZE + t];  // unshifted
         const double2 pj_z_h =
             s_z_h[buf * GPU_THREAD_BLOCK_SIZE + t];  // unshifted
+        /* Skip inhibited neighbours (packed with h = 0), as the CPU does,
+         * before they are used in any way. */
+        if (!(pj_z_h.y > 0.)) continue;
         const float4 pj_vx_m = s_vx_m[buf * GPU_THREAD_BLOCK_SIZE + t];
         /*Get rho, visc, energy and speed of sound*/
         const float4 pj_u_rho_c_aviscmax =
@@ -1055,9 +1066,12 @@ __device__ __forceinline__ void neighbour_interactions_gradient_j_parallel(
   float aviscj = 0.f;
 
   /*Get properties (position, velocity, mass) needed for particle j*/
+  /* Inhibited particles are packed with h = 0 and are never used. */
+  bool j_live = false;
   if (j_in_range) {
 
     const struct gpu_part_data_g pj = d_parts_send[j_id].p_data;
+    j_live = (pj.z_h.y > 0.);
 
     xj = (float)(pj.x_y.x - shift_j_d.x);
     yj = (float)(pj.x_y.y - shift_j_d.y);
@@ -1120,7 +1134,7 @@ __device__ __forceinline__ void neighbour_interactions_gradient_j_parallel(
     local.lapu = 0.f;
     local.has_neighbour = 0;
 
-    if (j_in_range && j_id != i_id) {
+    if (j_live && (hi > 0.f) && j_id != i_id) {
 
       /* Now get stuff done*/
       const float xij = xi - xj;
@@ -1586,8 +1600,9 @@ __device__ __forceinline__ void neighbour_interactions_force(
       GPU_PIPELINE_COMMIT();
     }
 
-    /* Run computations on the current tile (buf)*/
-    if (i_in_range) {
+    /* Run computations on the current tile (buf). Inhibited particles are
+     * packed with h = 0 and are never updated. */
+    if (i_in_range && hi > 0.f) {
       /* Start the neighbour interactions */
 #pragma unroll 4
       for (int t = 0; t < tileCount; ++t) {
@@ -1604,6 +1619,9 @@ __device__ __forceinline__ void neighbour_interactions_force(
             s_x_y[buf * GPU_THREAD_BLOCK_SIZE + t];  // unshifted
         const double2 pj_z_h =
             s_z_h[buf * GPU_THREAD_BLOCK_SIZE + t];  // unshifted
+        /* Skip inhibited neighbours (packed with h = 0), as the CPU does,
+         * before they are used in any way. */
+        if (!(pj_z_h.y > 0.)) continue;
 
         /*Calculate particle position relative to cell position and get
          * smoothing length*/
@@ -1883,9 +1901,12 @@ __device__ __forceinline__ void neighbour_interactions_force_j_parallel(
   int timebin_j = 0;
 
   /*Get properties (position, velocity, mass, etc.) needed for particle j*/
+  /* Inhibited particles are packed with h = 0 and are never used. */
+  bool j_live = false;
   if (j_in_range) {
 
     const struct gpu_part_data_f pj = d_parts_send[j_id].p_data;
+    j_live = (pj.z_h.y > 0.);
 
     xj = (float)(pj.x_y.x - shift_j_d.x);
     yj = (float)(pj.x_y.y - shift_j_d.y);
@@ -1967,7 +1988,7 @@ __device__ __forceinline__ void neighbour_interactions_force_j_parallel(
     local.min_ngb_tb = INT_MAX;
     local.has_neighbour = 0;
 
-    if (j_in_range && j_id != i_id) {
+    if (j_live && (hi > 0.f) && j_id != i_id) {
 
       /* Now get stuff done*/
       const float xij = xi - xj;
