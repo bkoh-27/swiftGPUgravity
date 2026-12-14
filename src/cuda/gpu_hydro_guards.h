@@ -1,5 +1,6 @@
 /*******************************************************************************
  * This file is part of SWIFT.
+ * Copyright (c) 2026 Boon Kiat Oh (bkoh@kias.re.kr)
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published
