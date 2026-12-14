@@ -23,6 +23,9 @@
 
 #include <math.h>
 
+/* Compile-time whitelist of the configurations the GPU hydro path supports */
+#include "gpu_hydro_guards.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -111,8 +114,7 @@ __device__ float d_pow_dimension_plus_one(float x) {
 
 #else
 
-  error("The dimension is not defined !");
-  return 0.f;
+#error "GPU hydro device code: the dimension is not defined or unsupported."
 
 #endif
 }
@@ -144,8 +146,7 @@ __device__ float d_pow_three_gamma_minus_five_over_two(float x) {
 
 #else
 
-  error("The adiabatic index is not defined !");
-  return 0.f;
+#error "GPU hydro device code: the adiabatic index is not defined or unsupported."
 
 #endif
 }
