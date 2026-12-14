@@ -3870,7 +3870,7 @@ runner_gpu_acquire_substream(struct runner *r) {
   #ifdef SWIFT_USE_TIMERS
   timers_toc(timer_gpu_grav_wait, gpu_wait_tic);
   #endif
-  if (serr != GPU_SUCCESS)
+  if (serr != GPUSuccess)
 
     error("runner_gpu_acquire_substream: GPUEventSynchronize failed: %s",
           GPUGetErrorString(serr));
