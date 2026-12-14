@@ -199,3 +199,29 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              test27cellsStars.sh test27cellsStarsPerturbed.sh star_tolerance_27_normal.dat \
              star_tolerance_27_perturbed.dat star_tolerance_27_perturbed_h.dat star_tolerance_27_perturbed_h2.dat \
              testNeutrinoCosmology.dat testNeutrinoCosmology.sh testCustomMPI.sh
+
+# GPU builds: SWIFT's headers include the GPU runtime headers and the library
+# calls the GPU launch code, so every test needs the GPU include path and the
+# device objects of the swift binary (built in the top directory).
+if HAVEGPU
+AM_CFLAGS += $(GPU_CPPFLAGS)
+GPU_SWIFT_OBJECTS = $(top_builddir)/gpu_grav.o $(top_builddir)/gpu_hydro.o \
+                    $(addprefix $(top_builddir)/,$(GPU_DLINK_OBJECT))
+COMMON_LIBS += $(GPU_SWIFT_OBJECTS) $(GPU_LDFLAGS) $(GPU_LIBS)
+
+# One recursive make brings all the GPU objects up to date (the top-level
+# rules know their dependencies); the stamp is touched only when one of
+# them changed, so the tests are relinked only then.
+gpu-objects.stamp: FORCE
+	cd $(top_builddir) && $(MAKE) $(AM_MAKEFLAGS) $(notdir $(GPU_SWIFT_OBJECTS))
+	@for o in $(GPU_SWIFT_OBJECTS); do \
+	  if test ! -f $@ || test "$$o" -nt $@; then touch $@ || exit 1; break; fi; \
+	done
+
+$(check_PROGRAMS): gpu-objects.stamp
+endif
+
+CLEANFILES = gpu-objects.stamp
+
+.PHONY: FORCE
+FORCE:
