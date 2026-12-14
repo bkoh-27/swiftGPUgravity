@@ -1,17 +1,36 @@
 /*******************************************************************************
  * This file is part of SWIFT.
+ * Copyright (c) 2026 Boon Kiat Oh (bkoh@kias.re.kr)
  *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ ******************************************************************************/
+/*
  * Device side of testGpuKernel: evaluates the GPU hydro kernel
  * (d_kernel_deval) on a grid of u, together with a verbatim copy of the
  * cubic-spline evaluator that was hard-coded in the device code at commit
  * 2424726.
- ******************************************************************************/
+ */
+/* Config parameters. */
 #include <config.h>
 
+/* System includes. */
 #include <cuda_runtime.h>
 #include <math.h>
 #include <stdio.h>
 
+/* Local includes. */
 #include "cuda/device_functions.cuh"
 
 /* ---- Verbatim copy of the evaluator and constants at 2424726 (old_ prefix
@@ -22,7 +41,7 @@
 #define old_kernel_degree 3
 #define old_kernel_gamma_inv_dim \
   ((float)(1. / (old_kernel_gamma * old_kernel_gamma * old_kernel_gamma)))
-#define old_kernel_gamma_inv_dim_plus_one                                   \
+#define old_kernel_gamma_inv_dim_plus_one                                 \
   ((float)(1. / (old_kernel_gamma * old_kernel_gamma * old_kernel_gamma * \
                  old_kernel_gamma)))
 #define old_kernel_ivals_f ((float)old_kernel_ivals)
@@ -37,11 +56,11 @@ __device__ void old_d_kernel_deval(float u, float *__restrict__ W,
   /* Pick the correct branch of the kernel */
   const int temp = (int)(x * old_kernel_ivals_f);
   const int ind = temp > old_kernel_ivals ? old_kernel_ivals : temp;
-  static const float kernel_coeffs[(old_kernel_degree + 1) *
-                                   (old_kernel_ivals + 1)] = {
-      3.f,  -3.f, 0.f,  0.5f, /* 0 < u < 0.5 */
-      -1.f, 3.f,  -3.f, 1.f,  /* 0.5 < u < 1 */
-      0.f,  0.f,  0.f,  0.f}; /* 1 < u */
+  static const float
+      kernel_coeffs[(old_kernel_degree + 1) * (old_kernel_ivals + 1)] = {
+          3.f,  -3.f, 0.f,  0.5f, /* 0 < u < 0.5 */
+          -1.f, 3.f,  -3.f, 1.f,  /* 0.5 < u < 1 */
+          0.f,  0.f,  0.f,  0.f}; /* 1 < u */
   const float *const coeffs = &kernel_coeffs[ind * (old_kernel_degree + 1)];
   /* First two terms of the polynomial ... */
   float w = coeffs[0] * x + coeffs[1];
@@ -71,14 +90,14 @@ __global__ void test_kernel_old(const float *u, float *w, float *dw, int n) {
   if (i < n) old_d_kernel_deval(u[i], &w[i], &dw[i]);
 }
 
-#define CHECK(call)                                                   \
-  do {                                                                \
-    const cudaError_t err_ = (call);                                  \
-    if (err_ != cudaSuccess) {                                        \
-      fprintf(stderr, "CUDA error %s at %s:%d\n",                     \
-              cudaGetErrorString(err_), __FILE__, __LINE__);          \
-      return 1;                                                       \
-    }                                                                 \
+#define CHECK(call)                                                         \
+  do {                                                                      \
+    const cudaError_t err_ = (call);                                        \
+    if (err_ != cudaSuccess) {                                              \
+      fprintf(stderr, "CUDA error %s at %s:%d\n", cudaGetErrorString(err_), \
+              __FILE__, __LINE__);                                          \
+      return 1;                                                             \
+    }                                                                       \
   } while (0)
 
 extern "C" {

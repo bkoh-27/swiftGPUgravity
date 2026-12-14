@@ -50,7 +50,8 @@ extern "C" {
  * (kernel_hydro.h). The device code has been checked against these two
  * kernels only; anything else must not silently fall back. */
 #if !defined(CUBIC_SPLINE_KERNEL) && !defined(WENDLAND_C2_KERNEL)
-#error "GPU hydro device code supports only the cubic-spline and Wendland-C2 kernels."
+#error \
+    "GPU hydro device code supports only the cubic-spline and Wendland-C2 kernels."
 #endif
 #include "../kernel_hydro_coeffs.h"
 
@@ -113,7 +114,8 @@ __device__ float d_pow_three_gamma_minus_five_over_two(float x) {
 
 #else
 
-#error "GPU hydro device code: the adiabatic index is not defined or unsupported."
+#error \
+    "GPU hydro device code: the adiabatic index is not defined or unsupported."
 
 #endif
 }

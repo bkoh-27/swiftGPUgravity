@@ -55,10 +55,10 @@
 #define kernel_gamma ((float)(1.732051))
 #define kernel_constant ((float)(8. / 3.))
 #endif
-#define kernel_coeffs_init \
+#define kernel_coeffs_init                   \
   {3.f,  -3.f, 0.f,  0.5f, /* 0 < u < 0.5 */ \
-                                    -1.f, 3.f,  -3.f, 1.f,  /* 0.5 < u < 1 */ \
-                                    0.f,  0.f,  0.f,  0.f} /* 1 < u */
+   -1.f, 3.f,  -3.f, 1.f,  /* 0.5 < u < 1 */ \
+   0.f,  0.f,  0.f,  0.f}  /* 1 < u */
 
 /* ------------------------------------------------------------------------- */
 #elif defined(QUARTIC_SPLINE_KERNEL)
@@ -77,14 +77,13 @@
 #define kernel_gamma ((float)(1.936492))
 #define kernel_constant ((float)(3125. / 768.))
 #endif
-#define kernel_coeffs_init \
-  { \
-        6.f,  0.f,  -2.4f, 0.f,   0.368f, /* 0 < u < 0.2 */ \
-        -4.f, 8.f,  -4.8f, 0.32f, 0.352f, /* 0.2 < u < 0.4 */ \
-        -4.f, 8.f,  -4.8f, 0.32f, 0.352f, /* 0.4 < u < 0.6 */ \
-        1.f,  -4.f, 6.f,   -4.f,  1.f,    /* 0.6 < u < 0.8 */ \
-        1.f,  -4.f, 6.f,   -4.f,  1.f,    /* 0.8 < u < 1 */ \
-        0.f,  0.f,  0.f,   0.f,   0.f}   /* 1 < u */
+#define kernel_coeffs_init                               \
+  {6.f,  0.f,  -2.4f, 0.f,   0.368f, /* 0 < u < 0.2 */   \
+   -4.f, 8.f,  -4.8f, 0.32f, 0.352f, /* 0.2 < u < 0.4 */ \
+   -4.f, 8.f,  -4.8f, 0.32f, 0.352f, /* 0.4 < u < 0.6 */ \
+   1.f,  -4.f, 6.f,   -4.f,  1.f,    /* 0.6 < u < 0.8 */ \
+   1.f,  -4.f, 6.f,   -4.f,  1.f,    /* 0.8 < u < 1 */   \
+   0.f,  0.f,  0.f,   0.f,   0.f}    /* 1 < u */
 
 /* ------------------------------------------------------------------------- */
 #elif defined(QUINTIC_SPLINE_KERNEL)
@@ -103,16 +102,15 @@
 #define kernel_gamma ((float)(2.121321))
 #define kernel_constant ((float)(243. / 40.))
 #endif
-#define kernel_coeffs_init \
-  { \
-        -10.f,        10.f,      0.f, \
-        -2.2222222f,  0.f,       0.271604938f, /* 0 < u < 1/3 */ \
-        5.f,          -15.f,     16.666667f, \
-        -7.77777777f, 0.925925f, 0.209876543f, /* 1/3 < u < 2/3 */ \
-        -1.f,         5.f,       -10.f, \
-        10.f,         -5.f,      1.f, /* 2/3 < u < 1. */ \
-        0.f,          0.f,       0.f, \
-        0.f,          0.f,       0.f} /* 1 < u */
+#define kernel_coeffs_init                                    \
+  {-10.f,        10.f,      0.f,                              \
+   -2.2222222f,  0.f,       0.271604938f, /* 0 < u < 1/3 */   \
+   5.f,          -15.f,     16.666667f,                       \
+   -7.77777777f, 0.925925f, 0.209876543f, /* 1/3 < u < 2/3 */ \
+   -1.f,         5.f,       -10.f,                            \
+   10.f,         -5.f,      1.f, /* 2/3 < u < 1. */           \
+   0.f,          0.f,       0.f,                              \
+   0.f,          0.f,       0.f} /* 1 < u */
 
 /* ------------------------------------------------------------------------- */
 #elif defined(WENDLAND_C2_KERNEL)
@@ -125,10 +123,9 @@
 /* Wendland C* have different form in 1D than 2D/3D */
 #define kernel_gamma ((float)(1.620185))
 #define kernel_constant ((float)(5. / 4.))
-#define kernel_coeffs_init \
-  { \
-        0.f, -3.f, 8.f, -6.f, 0.f, 1.f, /* 0 < u < 1 */ \
-        0.f, 0.f,  0.f, 0.f,  0.f, 0.f}
+#define kernel_coeffs_init                         \
+  {0.f, -3.f, 8.f, -6.f, 0.f, 1.f, /* 0 < u < 1 */ \
+   0.f, 0.f,  0.f, 0.f,  0.f, 0.f}
 #else
 #if defined(HYDRO_DIMENSION_3D)
 #define kernel_gamma ((float)(1.936492))
@@ -137,10 +134,9 @@
 #define kernel_gamma ((float)(1.897367))
 #define kernel_constant ((float)(7. * M_1_PI))
 #endif
-#define kernel_coeffs_init \
-  { \
-        4.f, -15.f, 20.f, -10.f, 0.f, 1.f,  /* 0 < u < 1 */ \
-        0.f, 0.f,   0.f,  0.f,   0.f, 0.f} /* 1 < u */
+#define kernel_coeffs_init                            \
+  {4.f, -15.f, 20.f, -10.f, 0.f, 1.f, /* 0 < u < 1 */ \
+   0.f, 0.f,   0.f,  0.f,   0.f, 0.f} /* 1 < u */
 #endif
 /* ------------------------------------------------------------------------- */
 #elif defined(WENDLAND_C4_KERNEL)
@@ -158,12 +154,11 @@
 #elif defined(HYDRO_DIMENSION_1D)
 #error "Wendland C4 kernel not defined in 1D."
 #endif
-#define kernel_coeffs_init \
-  { \
-        11.666667f, -64.f,       140.f, -149.333333f, 70.f, \
-        0.f,        -9.3333333f, 0.f,   1.f, /* 0 < u < 1 */ \
-        0.f,        0.f,         0.f,   0.f,          0.f, \
-        0.f,        0.f,         0.f,   0.f} /* 1 < u */
+#define kernel_coeffs_init                              \
+  {11.666667f, -64.f,       140.f, -149.333333f, 70.f,  \
+   0.f,        -9.3333333f, 0.f,   1.f, /* 0 < u < 1 */ \
+   0.f,        0.f,         0.f,   0.f,          0.f,   \
+   0.f,        0.f,         0.f,   0.f} /* 1 < u */
 
 /* ------------------------------------------------------------------------- */
 #elif defined(WENDLAND_C6_KERNEL)
@@ -181,12 +176,11 @@
 #elif defined(HYDRO_DIMENSION_1D)
 #error "Wendland C6 kernel not defined in 1D."
 #endif
-#define kernel_coeffs_init \
-  { \
-        32.f, -231.f, 704.f, -1155.f, 1056.f, -462.f, \
-        0.f,  66.f,   0.f,   -11.f,   0.f,    1.f, /* 0 < u < 1 */ \
-        0.f,  0.f,    0.f,   0.f,     0.f,    0.f, \
-        0.f,  0.f,    0.f,   0.f,     0.f,    0.f} /* 1 < u */
+#define kernel_coeffs_init                                    \
+  {32.f, -231.f, 704.f, -1155.f, 1056.f, -462.f,              \
+   0.f,  66.f,   0.f,   -11.f,   0.f,    1.f, /* 0 < u < 1 */ \
+   0.f,  0.f,    0.f,   0.f,     0.f,    0.f,                 \
+   0.f,  0.f,    0.f,   0.f,     0.f,    0.f} /* 1 < u */
 
 /* ------------------------------------------------------------------------- */
 #else

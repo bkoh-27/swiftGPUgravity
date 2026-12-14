@@ -1,6 +1,22 @@
 /*******************************************************************************
  * This file is part of SWIFT.
+ * Copyright (c) 2026 Boon Kiat Oh (bkoh@kias.re.kr)
  *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ ******************************************************************************/
+/*
  * testGpuHydroPairs: hand-built cells are packed with the production pack
  * functions, run through the production GPU launch functions, unpacked with
  * the production unpack functions and compared, particle by particle, with
@@ -25,18 +41,22 @@
  *             all pairs with r < max(H_i, H_j) (not the CPU multi-level
  *             recursion). No particle is below the cell's level, so the
  *             unpack filter must keep every active particle.
- ******************************************************************************/
+ */
+/* Config parameters. */
 #include <config.h>
 
+/* System includes. */
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+/* Local includes. */
 #include "swift.h"
 #include "timestep_limiter_iact.h"
 
+/* GPU includes. */
 #include "cuda/gpu_part_pack_functions.h"
 #include "cuda/gpu_part_structs.h"
 
@@ -65,12 +85,12 @@ static long long n_cross_gather = 0;
 static const double cell_L = 1.0;
 
 struct setup {
-  int n[2];              /* particle counts of cells A and B */
-  struct part *gpu[2];   /* particles updated through the GPU path */
-  struct part *ref[2];   /* particles updated by the CPU functions */
-  struct part *pre[2];   /* state before the loop */
+  int n[2];            /* particle counts of cells A and B */
+  struct part *gpu[2]; /* particles updated through the GPU path */
+  struct part *ref[2]; /* particles updated by the CPU functions */
+  struct part *pre[2]; /* state before the loop */
   struct cell *c[2];
-  int self_only;         /* only the self interaction of cell A */
+  int self_only; /* only the self interaction of cell A */
 };
 
 static void *xalloc(size_t align, size_t bytes) {
@@ -372,10 +392,11 @@ static int finish_fields(void) {
       if (rel > 1e-4) fs[f].n_bad++;
     }
     const int ok = fs[f].n_bad == 0 && fs[f].n_nonfinite == 0;
-    printf("  %-28s n=%5d rms=%11.4e max|d|=%9.2e max rel=%9.2e bad=%d "
-           "nonfinite=%d %s\n",
-           fs[f].name, fs[f].n, rms, fs[f].max_abs, fs[f].max_rel, fs[f].n_bad,
-           fs[f].n_nonfinite, ok ? "ok" : "FAIL");
+    printf(
+        "  %-28s n=%5d rms=%11.4e max|d|=%9.2e max rel=%9.2e bad=%d "
+        "nonfinite=%d %s\n",
+        fs[f].name, fs[f].n, rms, fs[f].max_abs, fs[f].max_rel, fs[f].n_bad,
+        fs[f].n_nonfinite, ok ? "ok" : "FAIL");
     if (!ok) bad = 1;
     free(vg[f]);
     free(vr[f]);
@@ -488,9 +509,9 @@ static int run_scenario(const char *name, const struct engine *e) {
   } else if (strcmp(name, "zero") == 0) {
     make_cells(&s, 150, 120, 0);
     for (int d = 0; d < 3; d++) {
-      s.gpu[0][1].x[d] = s.gpu[0][0].x[d];   /* same cell */
-      s.gpu[1][0].x[d] = s.gpu[0][2].x[d];   /* across the cell pair */
-      s.gpu[1][9].x[d] = s.gpu[1][8].x[d];   /* same cell, second cell */
+      s.gpu[0][1].x[d] = s.gpu[0][0].x[d]; /* same cell */
+      s.gpu[1][0].x[d] = s.gpu[0][2].x[d]; /* across the cell pair */
+      s.gpu[1][9].x[d] = s.gpu[1][8].x[d]; /* same cell, second cell */
     }
   } else if (strcmp(name, "hash") == 0) {
     make_cells(&s, 50, 1, 1);
@@ -537,9 +558,10 @@ static int run_scenario(const char *name, const struct engine *e) {
           if (s.gpu[k][i].depth_h < s.c[k]->depth) below++;
         }
       const int ok = (n_cross_gather > 0) && (below == 0);
-      printf("CROSSLEVEL live=%d below_cell_level=%d "
-             "cross_level_gather_only_pairs=%lld %s\n",
-             live, below, n_cross_gather, ok ? "ok" : "FAIL");
+      printf(
+          "CROSSLEVEL live=%d below_cell_level=%d "
+          "cross_level_gather_only_pairs=%lld %s\n",
+          live, below, n_cross_gather, ok ? "ok" : "FAIL");
       if (!ok) {
         printf("RESULT %s crosslevel-conditions FAIL\n", name);
         bad = 1;
@@ -560,9 +582,10 @@ int main(int argc, char *argv[]) {
   size_t sz[6];
   test_gpu_hydro_sizes(sz);
   printf("kernel: %s\n", kernel_name);
-  printf("struct sizes [bytes]: send_d=%zu recv_d=%zu send_g=%zu recv_g=%zu "
-         "send_f=%zu recv_f=%zu\n",
-         sz[0], sz[1], sz[2], sz[3], sz[4], sz[5]);
+  printf(
+      "struct sizes [bytes]: send_d=%zu recv_d=%zu send_g=%zu recv_g=%zu "
+      "send_f=%zu recv_f=%zu\n",
+      sz[0], sz[1], sz[2], sz[3], sz[4], sz[5]);
 #if defined(CHEMISTRY_EAGLE)
   printf("chemistry: EAGLE smoothing compiled in (%d sums per particle)\n",
          GPU_HYDRO_CHEM_COUNT);
@@ -570,14 +593,15 @@ int main(int argc, char *argv[]) {
   printf("chemistry: none\n");
 #endif
 
-  const char *all[6] = {"base", "asym", "inhibited", "zero", "hash",
-                        "crosslevel"};
+  const char *all[6] = {"base", "asym", "inhibited",
+                        "zero", "hash", "crosslevel"};
   int bad = 0;
   if (argc < 2 || strcmp(argv[1], "all") == 0) {
     for (int k = 0; k < 6; k++) bad |= run_scenario(all[k], &e);
   } else {
     for (int k = 1; k < argc; k++) bad |= run_scenario(argv[k], &e);
   }
-  printf(bad ? "TEST_GPU_HYDRO_PAIRS_FAILED\n" : "TEST_GPU_HYDRO_PAIRS_PASSED\n");
+  printf(bad ? "TEST_GPU_HYDRO_PAIRS_FAILED\n"
+             : "TEST_GPU_HYDRO_PAIRS_PASSED\n");
   return bad;
 }

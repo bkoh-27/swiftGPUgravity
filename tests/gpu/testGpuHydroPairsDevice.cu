@@ -1,27 +1,46 @@
 /*******************************************************************************
  * This file is part of SWIFT.
+ * Copyright (c) 2026 Boon Kiat Oh (bkoh@kias.re.kr)
  *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ ******************************************************************************/
+/*
  * Device side of testGpuHydroPairs: copies hand-built buffers to the GPU,
  * runs the production launch functions (gpu_launch_density/gradient/force
  * from src/cuda/gpu_launch.cu) and copies the results back.
- ******************************************************************************/
+ */
+/* Config parameters. */
 #include <config.h>
 
+/* System includes. */
 #include <cuda_runtime.h>
 #include <stdio.h>
 
+/* Local includes. */
 #include "cuda/gpu_launch.h"
 #include "cuda/gpu_part_structs.h"
 #include "gpu_mapping.h"
 
-#define CHECK(call)                                                   \
-  do {                                                                \
-    const cudaError_t err_ = (call);                                  \
-    if (err_ != cudaSuccess) {                                        \
-      fprintf(stderr, "CUDA error %s at %s:%d\n",                     \
-              cudaGetErrorString(err_), __FILE__, __LINE__);          \
-      return 1;                                                       \
-    }                                                                 \
+#define CHECK(call)                                                         \
+  do {                                                                      \
+    const cudaError_t err_ = (call);                                        \
+    if (err_ != cudaSuccess) {                                              \
+      fprintf(stderr, "CUDA error %s at %s:%d\n", cudaGetErrorString(err_), \
+              __FILE__, __LINE__);                                          \
+      return 1;                                                             \
+    }                                                                       \
   } while (0)
 
 extern "C" {

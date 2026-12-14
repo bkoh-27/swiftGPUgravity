@@ -1,18 +1,37 @@
 /*******************************************************************************
  * This file is part of SWIFT.
+ * Copyright (c) 2026 Boon Kiat Oh (bkoh@kias.re.kr)
  *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ ******************************************************************************/
+/*
  * testGpuKernel: compares the hydro kernel evaluated by the GPU device code
  * with the host kernel_deval()/kernel_eval() on a dense grid of u, and, for
  * the cubic spline, with the evaluator hard-coded at commit 2424726.
- ******************************************************************************/
+ */
+/* Config parameters. */
 #include <config.h>
 
+/* System includes. */
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+/* Local includes. */
 #include "hydro_parameters.h"
 #include "kernel_hydro.h"
 
@@ -55,11 +74,12 @@ int main(int argc, char *argv[]) {
                            const_viscosity_beta,
                            hydro_dimension,
                            (float)kernel_degree * 100.f + (float)kernel_ivals};
-  const char *names[9] = {"kernel_gamma",         "kernel_constant",
-                          "kernel_gamma2",        "kernel_gamma_inv",
-                          "kernel_gamma_inv_dim", "kernel_gamma_inv_dim_plus_one",
-                          "const_viscosity_beta", "hydro_dimension",
-                          "degree*100+ivals"};
+  const char *names[9] = {
+      "kernel_gamma",         "kernel_constant",
+      "kernel_gamma2",        "kernel_gamma_inv",
+      "kernel_gamma_inv_dim", "kernel_gamma_inv_dim_plus_one",
+      "const_viscosity_beta", "hydro_dimension",
+      "degree*100+ivals"};
   for (int k = 0; k < 9; k++) {
     const int ok = memcmp(&c[k], &host_c[k], sizeof(float)) == 0;
     printf("constant %-30s device=%.9g host=%.9g %s\n", names[k], c[k],
@@ -125,9 +145,10 @@ int main(int argc, char *argv[]) {
   for (int i = 0; i < n; i++)
     if (memcmp(&w_d[i], &w_o[i], 4) != 0 || memcmp(&dw_d[i], &dw_o[i], 4) != 0)
       n_diff++;
-  printf("new device cubic vs 2424726 device cubic: %d of %d points differ "
-         "bitwise\n",
-         n_diff, n);
+  printf(
+      "new device cubic vs 2424726 device cubic: %d of %d points differ "
+      "bitwise\n",
+      n_diff, n);
   if (n_diff) fail = 1;
 #else
   (void)w_o;
