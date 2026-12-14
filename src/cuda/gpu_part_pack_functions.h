@@ -30,6 +30,23 @@
 #include "cell.h"
 #include "gpu_offload_data.h"
 #include "gpu_part_accessors.h"
+#include "timeline.h"
+
+/**
+ * @brief Smoothing length to pack for a particle.
+ *
+ * Inhibited particles (gas converted to a star, swallowed by a black hole or
+ * otherwise removed) stay in the cell arrays until the next rebuild. The CPU
+ * interaction loops skip them both as particle i and as neighbour j. On the
+ * GPU we flag them with h = 0: every neighbour function skips particles with
+ * h <= 0 before using them in any way.
+ *
+ * @param p the #part
+ */
+__attribute__((always_inline)) INLINE static float gpu_part_pack_h(
+    const struct part *restrict p) {
+  return (part_get_time_bin(p) == time_bin_inhibited) ? 0.f : part_get_h(p);
+}
 
 /**
  * @brief Unpacks the density data from GPU buffers into cell's particle arrays
@@ -64,10 +81,9 @@ __attribute__((always_inline)) INLINE static void gpu_unpack_part_density(
 
     struct part *p = &c->hydro.parts[i];
 
-#ifdef SWIFT_DEBUG_CHECKS
-    if (part_is_inhibited(p, e))
-    	error("Don't have a mechanism to deal with inhibited parts yet");
-#endif
+    /* Inhibited particles were packed with h = 0 and excluded on the GPU;
+     * nothing is unpacked into them. */
+    if (part_is_inhibited(p, e)) continue;
 
     /*Check to see if we should unpack particle i*/
     const char depth_i = part_get_depth_h(p);
@@ -153,10 +169,9 @@ __attribute__((always_inline)) INLINE static void gpu_unpack_part_gradient(
 
     struct part *p = &c->hydro.parts[i];
 
-#ifdef SWIFT_DEBUG_CHECKS
-    if (part_is_inhibited(p, e))
-    	error("Don't have a mechanism to deal with inhibited parts yet");
-#endif
+    /* Inhibited particles were packed with h = 0 and excluded on the GPU;
+     * nothing is unpacked into them. */
+    if (part_is_inhibited(p, e)) continue;
 
     /*Check to see if we should unpack particle i*/
     const char depth_i = part_get_depth_h(p);
@@ -218,10 +233,9 @@ __attribute__((always_inline)) INLINE static void gpu_unpack_part_force(
 
     struct part *restrict p = &c->hydro.parts[i];
 
-#ifdef SWIFT_DEBUG_CHECKS
-    if (part_is_inhibited(p, e))
-    	error("Don't have a mechanism to deal with inhibited parts yet");
-#endif
+    /* Inhibited particles were packed with h = 0 and excluded on the GPU;
+     * nothing is unpacked into them. */
+    if (part_is_inhibited(p, e)) continue;
 
     /*Check to see if we should unpack particle i*/
     const char depth_i = part_get_depth_h(p);
@@ -288,7 +302,7 @@ __attribute__((always_inline)) INLINE static void gpu_pack_part_density(
     ps->x_y.x = x[0];
     ps->x_y.y = x[1];
     ps->z_h.x = x[2];
-    ps->z_h.y = part_get_h(p);
+    ps->z_h.y = gpu_part_pack_h(p);
 
     const float *v = part_get_const_v(p);
     ps->vx_m.x = v[0];
@@ -345,7 +359,7 @@ __attribute__((always_inline)) INLINE static void gpu_pack_part_gradient(
     ps->x_y.x = x[0];
     ps->x_y.y = x[1];
     ps->z_h.x = x[2];
-    ps->z_h.y = part_get_h(p);
+    ps->z_h.y = gpu_part_pack_h(p);
 
     const float *v = part_get_const_v(p);
     ps->vx_m.x = v[0];
@@ -399,7 +413,7 @@ __attribute__((always_inline)) INLINE static void gpu_pack_part_force(
     dst->p_data.x_y.x = x[0];
     dst->p_data.x_y.y = x[1];
     dst->p_data.z_h.x = x[2];
-    dst->p_data.z_h.y = part_get_h(p);
+    dst->p_data.z_h.y = gpu_part_pack_h(p);
 
     const float *v = part_get_const_v(p);
     dst->p_data.vx_m.x = v[0];
