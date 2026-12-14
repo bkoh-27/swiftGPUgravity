@@ -101,11 +101,18 @@ GPU_OBJECTS = $(GPU_DEVICE_OBJECTS) $(GPU_DLINK_OBJECT)
 swift_DEPENDENCIES = $(GPU_OBJECTS)
 swift_mpi_DEPENDENCIES = $(GPU_OBJECTS)
 
+# The compiler writes the headers (and config.h) each object depends on into
+# a .d file next to it, so that changing a header or reconfiguring rebuilds
+# the device code (the particle layouts depend on the configuration).
 gpu_grav.o: src/gpu_gravity_offload.cu
-	$(GPUCC) $(GPU_COMPILE_MODE_FLAGS) src/gpu_gravity_offload.cu -o gpu_grav.o $(GPU_CPPFLAGS) $(GPU_FLAGS) -I./src -I.
+	$(GPUCC) $(GPU_COMPILE_MODE_FLAGS) src/gpu_gravity_offload.cu -o gpu_grav.o $(GPU_CPPFLAGS) $(GPU_FLAGS) -I./src -I. -MD -MF gpu_grav.d -MT gpu_grav.o
 
 gpu_hydro.o: src/cuda/gpu_launch.cu
-	$(GPUCC) $(GPU_COMPILE_MODE_FLAGS) src/cuda/gpu_launch.cu -o gpu_hydro.o $(GPU_CPPFLAGS) $(GPU_FLAGS) -I./src -I.
+	$(GPUCC) $(GPU_COMPILE_MODE_FLAGS) src/cuda/gpu_launch.cu -o gpu_hydro.o $(GPU_CPPFLAGS) $(GPU_FLAGS) -I./src -I. -MD -MF gpu_hydro.d -MT gpu_hydro.o
+
+-include gpu_grav.d gpu_hydro.d
+
+CLEANFILES = $(GPU_OBJECTS) gpu_grav.d gpu_hydro.d
 
 gpu_link.o: $(GPU_DEVICE_OBJECTS)
 	$(GPUCC) $(GPU_DEVICE_LINK_FLAGS) $(GPU_DEVICE_OBJECTS) -o gpu_link.o $(GPU_FLAGS) $(GPU_DEVICE_LINK_LIBS)
