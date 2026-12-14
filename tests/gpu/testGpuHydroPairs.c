@@ -61,6 +61,7 @@
 #include "cuda/gpu_part_structs.h"
 
 void test_gpu_hydro_sizes(size_t out[6]);
+int gpu_upload_kernel_hydro_tables(void);
 int test_gpu_have_device(void);
 int test_gpu_hydro_launch(int which, const void *send, size_t send_bytes,
                           void *recv, size_t recv_bytes, const int *cells4,
@@ -580,6 +581,12 @@ int main(int argc, char *argv[]) {
   if (!test_gpu_have_device()) {
     printf("No CUDA device available: test skipped.\n");
     return 77;
+  }
+
+  /* The production launch functions read the kernel tables from the device */
+  if (gpu_upload_kernel_hydro_tables() != 0) {
+    printf("Copying the kernel tables to the device failed.\n");
+    return 2;
   }
 
   struct engine e;

@@ -18,8 +18,9 @@
  ******************************************************************************/
 /*
  * testGpuKernel: compares the hydro kernel evaluated by the GPU device code
- * with the host kernel_deval()/kernel_eval() on a dense grid of u, and, for
- * the cubic spline, with the evaluator hard-coded at commit 2424726.
+ * with the host kernel_deval()/kernel_eval() on a dense grid of u and at the
+ * edges of the kernel's sub-intervals, and checks that the device copies of
+ * the kernel tables equal the host tables.
  *
  * The device uses strict IEEE arithmetic (-fmad=false). This file is
  * therefore compiled with strict arithmetic as well (see tests/Makefile.am:
@@ -40,9 +41,9 @@
 #include "hydro_parameters.h"
 #include "kernel_hydro.h"
 
-int test_gpu_kernel_eval(const float *u, float *w, float *dw, int n,
-                         int use_old);
-void test_gpu_kernel_constants(float out[9]);
+int test_gpu_kernel_eval(const float *u, float *w, float *dw, int n);
+int test_gpu_kernel_tables(float *origin, float *coeffs);
+void test_gpu_kernel_constants(float out[11]);
 int test_gpu_have_device(void);
 
 int main(int argc, char *argv[]) {
@@ -54,20 +55,18 @@ int main(int argc, char *argv[]) {
     return 77;
   }
 
-  /* 100,001 evenly spaced points of x = u / gamma in [0, 1], plus the branch
-   * points and their float neighbours. */
+  /* 100,001 evenly spaced points of u in [0, gamma], plus the edges of the
+   * sub-intervals (kernel_poly_origin) and their float neighbours. */
   const int ngrid = 100001;
-  const int nextra = 3 * (kernel_ivals + 1);
+  const int nextra = 3 * (kernel_poly_ivals + 1);
   const int n = ngrid + nextra;
   float *u = (float *)malloc(n * sizeof(float));
   float *w_d = (float *)malloc(n * sizeof(float));
   float *dw_d = (float *)malloc(n * sizeof(float));
-  float *w_o = (float *)malloc(n * sizeof(float));
-  float *dw_o = (float *)malloc(n * sizeof(float));
   for (int i = 0; i < ngrid; i++)
     u[i] = (float)((double)i / (double)(ngrid - 1) * (double)kernel_gamma);
-  for (int b = 0; b <= kernel_ivals; b++) {
-    const float ub = (float)((double)b / (double)kernel_ivals) * kernel_gamma;
+  for (int b = 0; b <= kernel_poly_ivals; b++) {
+    const float ub = kernel_poly_origin[b];
     u[ngrid + 3 * b + 0] = nextafterf(ub, 0.f);
     u[ngrid + 3 * b + 1] = ub;
     u[ngrid + 3 * b + 2] = nextafterf(ub, 2.f * kernel_gamma);
@@ -76,24 +75,28 @@ int main(int argc, char *argv[]) {
   int fail = 0;
 
   /* 1. Constants */
-  float c[9];
+  float c[11];
   test_gpu_kernel_constants(c);
-  const float host_c[9] = {kernel_gamma,
-                           kernel_constant,
-                           kernel_gamma2,
-                           kernel_gamma_inv,
-                           kernel_gamma_inv_dim,
-                           kernel_gamma_inv_dim_plus_one,
-                           const_viscosity_beta,
-                           hydro_dimension,
-                           (float)kernel_degree * 100.f + (float)kernel_ivals};
-  const char *names[9] = {
+  const float host_c[11] = {
+      kernel_gamma,
+      kernel_constant,
+      kernel_gamma2,
+      kernel_gamma_inv,
+      kernel_gamma_inv_dim,
+      kernel_gamma_inv_dim_plus_one,
+      const_viscosity_beta,
+      hydro_dimension,
+      (float)kernel_poly_degree * 100.f + (float)kernel_poly_ivals,
+      kernel_poly_ivals_over_gamma,
+      kernel_root};
+  const char *names[11] = {
       "kernel_gamma",         "kernel_constant",
       "kernel_gamma2",        "kernel_gamma_inv",
       "kernel_gamma_inv_dim", "kernel_gamma_inv_dim_plus_one",
       "const_viscosity_beta", "hydro_dimension",
-      "degree*100+ivals"};
-  for (int k = 0; k < 9; k++) {
+      "degree*100+ivals",     "kernel_poly_ivals_over_gamma",
+      "kernel_root"};
+  for (int k = 0; k < 11; k++) {
     const int ok = memcmp(&c[k], &host_c[k], sizeof(float)) == 0;
     printf("constant %-30s device=%.9g host=%.9g %s\n", names[k], c[k],
            host_c[k], ok ? "EQUAL" : "DIFFERENT");
@@ -102,7 +105,7 @@ int main(int argc, char *argv[]) {
   printf("kernel: %s\n", kernel_name);
 
   /* 2. Device versus host */
-  if (test_gpu_kernel_eval(u, w_d, dw_d, n, /*use_old=*/0)) return 2;
+  if (test_gpu_kernel_eval(u, w_d, dw_d, n)) return 2;
 
   float w0, dw0;
   kernel_deval(0.f, &w0, &dw0);
@@ -151,23 +154,16 @@ int main(int argc, char *argv[]) {
          n_bitwise, n, n_bad);
   if (n_bad) fail = 1;
 
-#if defined(CUBIC_SPLINE_KERNEL)
-  /* 3. New device evaluator versus the evaluator hard-coded at 2424726 */
-  if (test_gpu_kernel_eval(u, w_o, dw_o, n, /*use_old=*/1)) return 2;
-  int n_diff = 0;
-  for (int i = 0; i < n; i++)
-    if (memcmp(&w_d[i], &w_o[i], 4) != 0 || memcmp(&dw_d[i], &dw_o[i], 4) != 0)
-      n_diff++;
-  printf(
-      "new device cubic vs 2424726 device cubic: %d of %d points differ "
-      "bitwise\n",
-      n_diff, n);
-  if (n_diff) fail = 1;
-#else
-  (void)w_o;
-  (void)dw_o;
-  printf("new device vs 2424726 device cubic: not applicable to this kernel\n");
-#endif
+  /* 3. Device copies of the kernel tables */
+  float origin[kernel_poly_ivals + 1];
+  float coeffs[(kernel_poly_degree + 1) * (kernel_poly_ivals + 1)];
+  if (test_gpu_kernel_tables(origin, coeffs)) return 2;
+  const int tables_ok =
+      memcmp(origin, kernel_poly_origin, sizeof(origin)) == 0 &&
+      memcmp(coeffs, kernel_poly_coeffs, sizeof(coeffs)) == 0;
+  printf("device kernel tables %s the host tables\n",
+         tables_ok ? "equal" : "DIFFER FROM");
+  if (!tables_ok) fail = 1;
 
   printf(fail ? "TEST_GPU_KERNEL_FAILED\n" : "TEST_GPU_KERNEL_PASSED\n");
   return fail;

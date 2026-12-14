@@ -43,6 +43,7 @@
 
 #include "gpu_pack_params.h"
 #include "cuda/cuda_config.h"
+#include "cuda/gpu_launch.h"
 
 static int runner_gpu_local_ranks_on_device_for_budget = 1;
 
@@ -3407,6 +3408,12 @@ void runner_gpu_init(struct runner *r) {
     error("No GPU visible to MPI rank");
 
   const int device_id = runner_gpu_select_device(r);
+
+  /* The device copies of the hydro kernel tables (kernel_hydro.h) */
+  const int kernel_err = gpu_upload_kernel_hydro_tables();
+  if (kernel_err != 0)
+    error("runner_gpu_init: copying the hydro kernel tables failed: %s",
+          GPUGetErrorString((GPUError)kernel_err));
   
   runner_gpu_local_ranks_on_device_for_budget =
     gpu->local_ranks_on_device > 0 ? gpu->local_ranks_on_device : 1;
