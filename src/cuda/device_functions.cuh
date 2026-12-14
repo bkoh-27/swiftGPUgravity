@@ -146,7 +146,8 @@ __device__ float d_pow_three_gamma_minus_five_over_two(float x) {
 
 #else
 
-#error "GPU hydro device code: the adiabatic index is not defined or unsupported."
+#error \
+    "GPU hydro device code: the adiabatic index is not defined or unsupported."
 
 #endif
 }
