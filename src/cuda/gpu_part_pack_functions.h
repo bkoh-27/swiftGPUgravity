@@ -103,6 +103,20 @@ __attribute__((always_inline)) INLINE static void gpu_unpack_part_density(
 
     float div_v = part_get_div_v(p) + pr.rot_vx_div_v.w;
     part_set_div_v(p, div_v);
+
+#if defined(CHEMISTRY_EAGLE)
+    /* Add the neighbour sums of the smoothed abundances, exactly where
+     * runner_iact_nonsym_chemistry() accumulates them on the CPU. The
+     * accumulators were zeroed by chemistry_init_part(); the self term and
+     * the normalisation are applied later by chemistry_end_density(). */
+    struct chemistry_part_data *chd = part_get_chemistry_data(p);
+    for (int k = 0; k < GPU_HYDRO_CHEM_ELEMENTS; k++)
+      chd->smoothed_metal_mass_fraction[k] += pr.smoothed_chem[k];
+    chd->smoothed_metal_mass_fraction_total +=
+        pr.smoothed_chem[GPU_HYDRO_CHEM_TOTAL_METALS];
+    chd->smoothed_iron_mass_fraction_from_SNIa +=
+        pr.smoothed_chem[GPU_HYDRO_CHEM_IRON_SNIA];
+#endif
   }
 }
 
@@ -281,6 +295,16 @@ __attribute__((always_inline)) INLINE static void gpu_pack_part_density(
     ps->vx_m.y = v[1];
     ps->vx_m.z = v[2];
     ps->vx_m.w = part_get_mass(p);
+
+#if defined(CHEMISTRY_EAGLE)
+    /* Un-smoothed abundances, in the order of runner_iact_nonsym_chemistry() */
+    const struct chemistry_part_data *chd = part_get_const_chemistry_data(p);
+    for (int k = 0; k < GPU_HYDRO_CHEM_ELEMENTS; k++)
+      ps->chem[k] = chd->metal_mass_fraction[k];
+    ps->chem[GPU_HYDRO_CHEM_TOTAL_METALS] = chd->metal_mass_fraction_total;
+    ps->chem[GPU_HYDRO_CHEM_IRON_SNIA] = chd->iron_mass_fraction_from_SNIa;
+    ps->chem[GPU_HYDRO_CHEM_PADDED - 1] = 0.f;
+#endif
 
   }
   /*We've packed all the particles. Now insert the cell position
