@@ -319,7 +319,6 @@ __attribute__((always_inline)) INLINE static void gpu_pack_part_density(
     ps->chem[GPU_HYDRO_CHEM_IRON_SNIA] = chd->iron_mass_fraction_from_SNIa;
     ps->chem[GPU_HYDRO_CHEM_PADDED - 1] = 0.f;
 #endif
-
   }
   /*We've packed all the particles. Now insert the cell position
    *  into the count index*/
