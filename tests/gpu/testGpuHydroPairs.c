@@ -590,11 +590,12 @@ static int mixed_gather(struct engine *e) {
 }
 
 static int run_scenario(const char *name, struct engine *e) {
+  rng_state = 88172645463325252ULL;
   if (strcmp(name, "mixed") == 0) return mixed_gather(e);
+
   struct setup s;
   bzero(&s, sizeof(s));
   int dead = 0, hash = 0;
-  rng_state = 88172645463325252ULL;
   if (strcmp(name, "base") == 0) {
     make_cells(&s, 150, 120, 0);
   } else if (strcmp(name, "asym") == 0) {
