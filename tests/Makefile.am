@@ -239,11 +239,15 @@ check_PROGRAMS += testGpuKernel testGpuHydroPairs testGpuHydroRecursion
 # compilers write each object's header dependencies into a .d file.
 GPU_TEST_COMPILE = $(GPUCC) -c $(GPU_CPPFLAGS) $(GPU_FLAGS) -I$(top_srcdir)/src -I$(top_builddir)
 
-gpu/testGpuKernelDevice.o: $(srcdir)/gpu/testGpuKernelDevice.cu
+# As in the top-level Makefile, regenerate missing dependency files by
+# rebuilding the corresponding object.
+gpu/testGpuKernelDevice.d gpu/testGpuHydroPairsDevice.d gpu/testGpuKernelHost.d:
+
+gpu/testGpuKernelDevice.o: $(srcdir)/gpu/testGpuKernelDevice.cu gpu/testGpuKernelDevice.d Makefile
 	@$(MKDIR_P) gpu
 	$(GPU_TEST_COMPILE) $(srcdir)/gpu/testGpuKernelDevice.cu -o $@ -MD -MF gpu/testGpuKernelDevice.d -MT $@
 
-gpu/testGpuHydroPairsDevice.o: $(srcdir)/gpu/testGpuHydroPairsDevice.cu
+gpu/testGpuHydroPairsDevice.o: $(srcdir)/gpu/testGpuHydroPairsDevice.cu gpu/testGpuHydroPairsDevice.d Makefile
 	@$(MKDIR_P) gpu
 	$(GPU_TEST_COMPILE) $(srcdir)/gpu/testGpuHydroPairsDevice.cu -o $@ -MD -MF gpu/testGpuHydroPairsDevice.d -MT $@
 
@@ -256,7 +260,7 @@ gpu/testGpuHydroPairsDevice.o: $(srcdir)/gpu/testGpuHydroPairsDevice.cu
 # so it replaces AM_LDFLAGS and the link command.
 GPU_KERNEL_TEST_HOST_CFLAGS = -O2 -fno-fast-math -ffp-contract=off
 
-gpu/testGpuKernelHost.o: $(srcdir)/gpu/testGpuKernel.c
+gpu/testGpuKernelHost.o: $(srcdir)/gpu/testGpuKernel.c gpu/testGpuKernelHost.d Makefile
 	@$(MKDIR_P) gpu
 	$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(AM_CFLAGS) $(CPPFLAGS) $(GPU_KERNEL_TEST_HOST_CFLAGS) -c $(srcdir)/gpu/testGpuKernel.c -o $@ -MD -MF gpu/testGpuKernelHost.d -MT $@
 

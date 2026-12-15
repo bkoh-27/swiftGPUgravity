@@ -111,10 +111,14 @@ EXTRA_swift_mpi_DEPENDENCIES = $(GPU_OBJECTS)
 # file existed (the particle layouts depend on the configuration).
 GPU_OBJECT_DEPS = config.h Makefile
 
-gpu_grav.o: src/gpu_gravity_offload.cu $(GPU_OBJECT_DEPS)
+# An object without its header dependencies is unsafe to reuse. Empty
+# rules let make rebuild the object and its .d file in a single invocation.
+gpu_grav.d gpu_hydro.d:
+
+gpu_grav.o: src/gpu_gravity_offload.cu $(GPU_OBJECT_DEPS) gpu_grav.d
 	$(GPUCC) $(GPU_COMPILE_MODE_FLAGS) src/gpu_gravity_offload.cu -o gpu_grav.o $(GPU_CPPFLAGS) $(GPU_FLAGS) -I./src -I. -MD -MF gpu_grav.d -MT gpu_grav.o
 
-gpu_hydro.o: src/cuda/gpu_launch.cu $(GPU_OBJECT_DEPS)
+gpu_hydro.o: src/cuda/gpu_launch.cu $(GPU_OBJECT_DEPS) gpu_hydro.d
 	$(GPUCC) $(GPU_COMPILE_MODE_FLAGS) src/cuda/gpu_launch.cu -o gpu_hydro.o $(GPU_CPPFLAGS) $(GPU_FLAGS) -I./src -I. -MD -MF gpu_hydro.d -MT gpu_hydro.o
 
 -include gpu_grav.d gpu_hydro.d
