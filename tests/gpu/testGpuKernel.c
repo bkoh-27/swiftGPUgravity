@@ -91,7 +91,8 @@ int main(int argc, char *argv[]) {
 
   int fail = 0;
 
-  /* 1. Constants */
+  /* 1. Compare the constants seen by the host compiler and by nvcc's
+   * host pass. Do not continue with mismatched kernel configurations. */
   float c[11];
   test_gpu_kernel_constants(c);
   const float host_c[11] = {
@@ -115,11 +116,12 @@ int main(int argc, char *argv[]) {
       "kernel_root"};
   for (int k = 0; k < 11; k++) {
     const int ok = memcmp(&c[k], &host_c[k], sizeof(float)) == 0;
-    printf("constant %-30s device=%.9g host=%.9g %s\n", names[k], c[k],
-           host_c[k], ok ? "EQUAL" : "DIFFERENT");
+    printf("constant %-30s nvcc=%.9g host=%.9g %s\n", names[k], c[k], host_c[k],
+           ok ? "EQUAL" : "DIFFERENT");
     if (!ok) fail = 1;
   }
   printf("kernel: %s\n", kernel_name);
+  if (fail) return 1;
 
   /* 2. Device versus host */
   if (test_gpu_kernel_eval(u, w_d, dw_d, n)) return 99;
@@ -187,6 +189,25 @@ int main(int argc, char *argv[]) {
   float coeffs[(kernel_poly_degree + 1) * (kernel_poly_ivals + 1)];
   const int n_origin = sizeof(origin) / sizeof(float);
   const int n_coeffs = sizeof(coeffs) / sizeof(float);
+
+  /* Simulate a stale host object. Either short buffer must prevent both
+   * copies. Keep full storage here so a regression is safe to exercise. */
+  for (int i = 0; i < n_origin; i++) origin[i] = -FLT_MAX;
+  for (int i = 0; i < n_coeffs; i++) coeffs[i] = -FLT_MAX;
+  for (int k = 0; k < 2; k++) {
+    const int rc = test_gpu_kernel_tables(origin, n_origin - (k == 0), coeffs,
+                                          n_coeffs - (k == 1));
+    if (rc == 1) return 99;
+    int rejected = rc == 2;
+    for (int i = 0; i < n_origin; i++) rejected &= origin[i] == -FLT_MAX;
+    for (int i = 0; i < n_coeffs; i++) rejected &= coeffs[i] == -FLT_MAX;
+    if (!rejected) {
+      fprintf(stderr, "Short table buffer %d was not rejected safely\n", k);
+      return 1;
+    }
+  }
+  printf("both short table buffers rejected before copying\n");
+
   const int tables_err =
       test_gpu_kernel_tables(origin, n_origin, coeffs, n_coeffs);
   if (tables_err == 1) return 99;

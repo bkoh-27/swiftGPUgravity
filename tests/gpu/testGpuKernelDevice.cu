@@ -79,9 +79,9 @@ int test_gpu_kernel_eval(const float *u, float *w, float *dw, int n) {
   CHECK(cudaDeviceSynchronize());
   CHECK(cudaMemcpy(w, d_w, n * sizeof(float), cudaMemcpyDeviceToHost));
   CHECK(cudaMemcpy(dw, d_dw, n * sizeof(float), cudaMemcpyDeviceToHost));
-  cudaFree(d_u);
-  cudaFree(d_w);
-  cudaFree(d_dw);
+  CHECK(cudaFree(d_u));
+  CHECK(cudaFree(d_w));
+  CHECK(cudaFree(d_dw));
   return 0;
 }
 
@@ -93,11 +93,7 @@ int test_gpu_kernel_tables(float *origin, const int n_origin, float *coeffs,
                            const int n_coeffs) {
   const size_t n_o = sizeof(kernel_poly_origin) / sizeof(float);
   const size_t n_c = sizeof(kernel_poly_coeffs) / sizeof(float);
-  if (n_o != (size_t)n_origin || n_c != (size_t)n_coeffs) {
-    printf("device kernel tables have %zu and %zu entries, host %d and %d\n",
-           n_o, n_c, n_origin, n_coeffs);
-    return 2;
-  }
+  if (n_o != (size_t)n_origin || n_c != (size_t)n_coeffs) return 2;
   CHECK(cudaMemcpyFromSymbol(origin, d_kernel_poly_origin,
                              sizeof(kernel_poly_origin)));
   CHECK(cudaMemcpyFromSymbol(coeffs, d_kernel_poly_coeffs,
@@ -105,7 +101,7 @@ int test_gpu_kernel_tables(float *origin, const int n_origin, float *coeffs,
   return 0;
 }
 
-/* The constants as the device code sees them. */
+/* The constants evaluated on the host side of this CUDA translation unit. */
 void test_gpu_kernel_constants(float out[11]) {
   out[0] = kernel_gamma;
   out[1] = kernel_constant;
