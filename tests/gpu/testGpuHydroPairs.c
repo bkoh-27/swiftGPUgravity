@@ -32,6 +32,8 @@
  *   zero      distinct particles at exactly the same position
  *   hash      one self-interacting cell; prints hashes of the raw result
  *             buffers (deterministic: one accumulation per particle)
+ *   mixed     two split cells, each with a particle that has grown since
+ *             unskip. Combine the CPU parent sums with the GPU child sums.
  *   crosslevel (T2, with the current-h force leaves of P7) two cells at
  *             depth 1 holding a few particles of that level (kernel almost
  *             as large as the cell) and many small particles of a deeper
@@ -60,6 +62,7 @@
 /* GPU includes. */
 #include "cuda/gpu_part_pack_functions.h"
 #include "cuda/gpu_part_structs.h"
+#include "hydro_recursion.h"
 
 void test_gpu_hydro_sizes(size_t out[6]);
 int gpu_upload_kernel_hydro_tables(void);
@@ -322,7 +325,7 @@ static int gpu_path(struct setup *s, int loop, const struct engine *e,
   if (test_gpu_hydro_launch(loop, send, send_bytes, recv, recv_bytes, cells4,
                             n_leaves, blocks2, n_blocks, dim, cosmo_a, cosmo_H,
                             /*tester=*/0))
-    error("GPU launch failed");
+    exit(99); /* The launch helper printed the CUDA error. */
 
   if (print_hash)
     printf("HASH loop=%d recv_bytes=%zu fnv=%016llx\n", loop, recv_bytes,
@@ -490,7 +493,104 @@ static int compare(struct setup *s, int loop, const struct engine *e) {
   return bad;
 }
 
-static int run_scenario(const char *name, const struct engine *e) {
+/* A and B are the facing children of two adjacent split parents. All four
+ * particles see each other. In each child one particle has grown to the
+ * parent level since unskip. Run the production recursion on both self
+ * tasks and the pair, then launch precisely the three leaves it returns.
+ * The resulting sums must match the directed all-pairs reference. */
+static int mixed_gather(struct engine *e) {
+  struct setup s = {0};
+  make_cells(&s, 2, 2, 0);
+  struct cell *parent[2];
+  for (int k = 0; k < 2; k++) {
+    struct cell *child = s.c[k];
+    parent[k] = xalloc(cell_align, sizeof(struct cell));
+    parent[k]->split = 1;
+    parent[k]->progeny[k ? 0 : 4] = child;
+    child->parent = parent[k];
+    child->depth = 1;
+    for (int d = 0; d < 3; d++)
+      parent[k]->loc[d] = child->loc[d] - (d == 0 && k == 0 ? 1. : 0.);
+
+    for (struct cell *c = child; c != NULL; c = c->parent) {
+      c->dmin = c == child ? 1.f : 2.f;
+      for (int d = 0; d < 3; d++) c->width[d] = c->dmin;
+      c->h_min_allowed = c->dmin * 0.5 * (1. / kernel_gamma);
+      c->h_max_allowed = c->dmin * (1. / kernel_gamma);
+      c->hydro.super = parent[k];
+      c->hydro.parts = s.gpu[k];
+      c->hydro.count = 2;
+      c->hydro.ti_old_part = c->hydro.ti_end_min = e->ti_current;
+      c->hydro.h_max_old = 0.375f;
+      c->hydro.h_max_active = c->hydro.h_max = 0.75f;
+      if (lock_init(&c->hydro.extra_sort_lock)) error("sort lock init");
+    }
+    for (int i = 0; i < 2; i++) {
+      struct part *p = &s.gpu[k][i];
+      p->x[0] = 4. + (k ? 1. : -1.) * (1 + 2 * i) / 16.;
+      p->x[1] = 5.5;
+      p->x[2] = 7.5;
+      p->h = i == 0 ? 0.75f : 0.375f;
+      p->time_bin = 1;
+#ifdef SWIFT_DEBUG_CHECKS
+      p->ti_drift = p->ti_kick = e->ti_current;
+#endif
+      cell_set_part_h_depth(p, child);
+      if (p->depth_h != i) error("Unexpected mixed fixture depth");
+#if defined(CHEMISTRY_EAGLE)
+      /* One distinct element per source makes every directed contribution
+       * separately observable in the density comparison. */
+      memset(&p->chemistry_data, 0, sizeof(p->chemistry_data));
+      p->chemistry_data.metal_mass_fraction[2 * k + i] = 1.f;
+      p->chemistry_data.metal_mass_fraction_total = (float)k;
+#endif
+    }
+  }
+
+  struct runner r = {0};
+  r.e = e;
+  int bad = 0;
+  for (int loop = 0; loop < 2; loop++) {
+    const enum task_subtypes type =
+        loop == 0 ? task_subtype_density : task_subtype_gradient;
+    prepare(&s, loop);
+    struct gpu_offload_data buf = {0};
+    struct cell *ci[3], *cj[3];
+    buf.md.params.leaf_buffer_size = 3;
+    buf.md.ci_leaves = ci;
+    buf.md.cj_leaves = cj;
+    for (int k = 0; k < 2; k++)
+      runner_doself_gpu_recurse(&r, &e->sched, &buf, parent[k], 0, 0, type);
+    runner_dopair_gpu_recurse(&r, &e->sched, &buf, parent[0], parent[1], 0, 0,
+                              type);
+    /* gpu_path packs self A, self B and pair A-B in this order. */
+    if (buf.md.task_n_leaves != 3 || ci[0] != s.c[0] || cj[0] != s.c[0] ||
+        ci[1] != s.c[1] || cj[1] != s.c[1] || ci[2] != s.c[0] ||
+        cj[2] != s.c[1])
+      error("Unexpected leaves in mixed gather");
+    gpu_path(&s, loop, e, 0, 0);
+    reference(&s, loop, e);
+    const int failed = compare(&s, loop, e);
+    printf("RESULT mixed %s %s\n", loop ? "gradient" : "density",
+           failed ? "FAIL" : "PASS");
+    bad |= failed;
+  }
+  for (int k = 0; k < 2; k++) {
+    for (struct cell *c = s.c[k]; c != NULL; c = c->parent) {
+      cell_free_hydro_sorts(c);
+      if (lock_destroy(&c->hydro.extra_sort_lock)) error("sort lock destroy");
+    }
+    free(parent[k]);
+    free(s.c[k]);
+    free(s.gpu[k]);
+    free(s.pre[k]);
+    free(s.ref[k]);
+  }
+  return bad;
+}
+
+static int run_scenario(const char *name, struct engine *e) {
+  if (strcmp(name, "mixed") == 0) return mixed_gather(e);
   struct setup s;
   bzero(&s, sizeof(s));
   int dead = 0, hash = 0;
@@ -624,6 +724,13 @@ int main(int argc, char *argv[]) {
   bzero(&e, sizeof(e));
   e.max_active_bin = num_time_bins;
   e.ti_current = 8;
+  struct cosmology cosmo = {0};
+  cosmo.a = cosmo_a;
+  cosmo.H = cosmo_H;
+  e.cosmology = &cosmo;
+  struct space space = {0};
+  for (int d = 0; d < 3; d++) space.dim[d] = 1000.;
+  e.s = &space;
 
   size_t sz[6];
   test_gpu_hydro_sizes(sz);
@@ -639,11 +746,12 @@ int main(int argc, char *argv[]) {
   printf("chemistry: none\n");
 #endif
 
-  const char *all[6] = {"base", "asym", "inhibited",
-                        "zero", "hash", "crosslevel"};
+  const char *all[] = {"base", "asym",       "inhibited", "zero",
+                       "hash", "crosslevel", "mixed"};
   int bad = 0;
   if (argc < 2 || strcmp(argv[1], "all") == 0) {
-    for (int k = 0; k < 6; k++) bad |= run_scenario(all[k], &e);
+    for (size_t k = 0; k < sizeof(all) / sizeof(all[0]); k++)
+      bad |= run_scenario(all[k], &e);
   } else {
     for (int k = 1; k < argc; k++) bad |= run_scenario(argv[k], &e);
   }

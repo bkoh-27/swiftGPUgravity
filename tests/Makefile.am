@@ -229,7 +229,8 @@ FORCE:
 # GPU tests: built and run only in CUDA builds. testGpuKernel and
 # testGpuHydroPairs exit with code 77 (SKIP) when the CUDA runtime reports
 # no device, and 99 (hard error) on any other CUDA error.
-EXTRA_DIST += gpu/testGpuKernel.c gpu/testGpuKernelDevice.cu gpu/testGpuHydroPairsDevice.cu
+EXTRA_DIST += gpu/testGpuKernel.c gpu/testGpuKernelDevice.cu gpu/testGpuHydroPairsDevice.cu \
+              gpu/hydro_recursion.h
 
 if HAVECUDA
 TESTS += testGpuKernel testGpuHydroPairs testGpuHydroRecursion

@@ -40,7 +40,7 @@
  *  - density and gradient: the recursion's own decision functions are called
  *    (descend, CPU fallback at this level) and the particle must be updated
  *    exactly once: by the CPU fallback or by the GPU leaves, never both, never
- *    neither. (Running the fallback itself needs a full engine.)
+ *    neither. (testGpuHydroPairs runs the fallback in its mixed case.)
  * It also checks that the force recursion stops at a parent when any of the
  * smoothing lengths or drifts it must account for (recorded at unskip time,
  * current, of all particles) is too large, and that tasks whose cells hold
@@ -60,25 +60,8 @@
 /* Local includes. */
 #include "swift.h"
 
-/* Declarations of the CPU interaction functions, as in runner_main.c (the
- * CPU fallback of the GPU recursion calls them). */
-#define FUNCTION density
-#define FUNCTION_TASK_LOOP TASK_LOOP_DENSITY
-#include "runner_doiact_hydro.h"
-#include "runner_doiact_undef.h"
-#ifdef EXTRA_HYDRO_LOOP
-#define FUNCTION gradient
-#define FUNCTION_TASK_LOOP TASK_LOOP_GRADIENT
-#include "runner_doiact_hydro.h"
-#include "runner_doiact_undef.h"
-#endif
-#define FUNCTION force
-#define FUNCTION_TASK_LOOP TASK_LOOP_FORCE
-#include "runner_doiact_hydro.h"
-#include "runner_doiact_undef.h"
-
-/* GPU includes (static functions of the hydro GPU recursion). */
-#include "runner_doiact_functions_hydro_gpu.h"
+/* CPU branch declarations and GPU recursion. */
+#include "hydro_recursion.h"
 
 static struct engine eng;
 static struct space spc;
@@ -333,8 +316,7 @@ static void check_force_stop(const int pair, const int which,
     runner_dopair_gpu_recurse(&run, &sched, &buf, ca, cb, 0, 0,
                               task_subtype_force);
   else
-    runner_doself_gpu_recurse(&run, &sched, &buf, ca, 0, 0,
-                              task_subtype_force);
+    runner_doself_gpu_recurse(&run, &sched, &buf, ca, 0, 0, task_subtype_force);
   const int expect_stop = which != 0;
   int n_parent = 0, n_child = 0;
   for (int i = 0; i < buf.md.task_n_leaves; i++) {
@@ -343,8 +325,8 @@ static void check_force_stop(const int pair, const int which,
     else
       n_child++;
   }
-  const int ok = buf.md.task_n_leaves > 0 &&
-                 (expect_stop ? n_child == 0 : n_parent == 0);
+  const int ok =
+      buf.md.task_n_leaves > 0 && (expect_stop ? n_child == 0 : n_parent == 0);
   printf("%s force %-22s leaves at parent=%d below=%d (expected %s) %s\n",
          pair ? "pair" : "self", label, n_parent, n_child,
          expect_stop ? "parent" : "below", ok ? "ok" : "FAIL");

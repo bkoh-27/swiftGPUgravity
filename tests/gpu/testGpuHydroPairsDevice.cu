@@ -111,11 +111,11 @@ int test_gpu_hydro_launch(int which, const void *send, size_t send_bytes,
                         stream));
   CHECK(cudaStreamSynchronize(stream));
   CHECK(cudaGetLastError());
-  cudaFree(d_send);
-  cudaFree(d_recv);
-  cudaFree(d_cells);
-  cudaFree(d_blocks);
-  cudaStreamDestroy(stream);
+  CHECK(cudaFree(d_send));
+  CHECK(cudaFree(d_recv));
+  CHECK(cudaFree(d_cells));
+  CHECK(cudaFree(d_blocks));
+  CHECK(cudaStreamDestroy(stream));
   return 0;
 }
 }
