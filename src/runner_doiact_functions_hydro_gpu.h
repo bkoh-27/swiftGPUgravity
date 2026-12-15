@@ -153,6 +153,33 @@ __attribute__((always_inline)) INLINE static float runner_gpu_force_reach(
 }
 
 /**
+ * @brief Has an active particle of the task cell c grown beyond c?
+ *
+ * Such a particle has depth_h < c->depth. The GPU unpack only keeps
+ * particles with depth_h >= leaf depth, so it would get no contribution
+ * from the task. The CPU keeps it when it treats c as a leaf (DOSUB_SELF*
+ * and DOSUB_PAIR* start with below_h_max = 0), and drops it, like the GPU,
+ * when it has to recurse below c. Running the task on the CPU gives the CPU
+ * result in both cases. Top-level cells are excluded (depth_h >= 0).
+ */
+__attribute__((always_inline)) INLINE static int runner_gpu_task_cell_outgrown(
+    const struct cell *c) {
+  return c->depth > 0 && c->hydro.h_max_active >= c->h_max_allowed;
+}
+
+/**
+ * @brief Can the hydro task t be offloaded to the GPU? Tasks whose cells
+ * hold active particles that have grown beyond them run on the CPU
+ * (runner_gpu_task_cell_outgrown()).
+ */
+__attribute__((always_inline)) INLINE static int
+runner_gpu_can_offload_hydro_task(const struct task *t) {
+  if (t->ci != NULL && runner_gpu_task_cell_outgrown(t->ci)) return 0;
+  if (t->cj != NULL && runner_gpu_task_cell_outgrown(t->cj)) return 0;
+  return 1;
+}
+
+/**
  * @brief Can the GPU recursion go below cell c for a self interaction?
  *
  * Density and gradient (gather loops): the smoothing lengths recorded at
